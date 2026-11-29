@@ -288,7 +288,18 @@ function rms_sync_db_to_cloud($force = false) {
 // In serverless / read-only environments (such as Vercel / AWS Lambda), the deployment directory is read-only.
 $is_serverless = false;
 if (file_exists($sqlite_file)) {
-    $is_serverless = (bool)(getenv('VERCEL') || !is_writable($sqlite_file) || !is_writable(dirname($sqlite_file)));
+    if (getenv('VERCEL') || getenv('AWS_LAMBDA_FUNCTION_NAME')) {
+        $is_serverless = true;
+    } elseif (!is_writable($sqlite_file) || !is_writable(dirname($sqlite_file))) {
+        // On Windows, is_writable() can return false negatives due to NTFS ACLs; verify with an actual open test.
+        $fp_test = @fopen($sqlite_file, 'r+');
+        if ($fp_test !== false) {
+            fclose($fp_test);
+            $is_serverless = false;
+        } else {
+            $is_serverless = true;
+        }
+    }
     if ($is_serverless) {
         $tmp_sqlite = sys_get_temp_dir() . '/hwange_database.sqlite';
         $meta_file = sys_get_temp_dir() . '/hwange_db_meta.json';

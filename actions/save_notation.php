@@ -47,6 +47,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['flash_error'] = "Database error: " . $e->getMessage();
     }
 
-    header("Location: ../dashboard/view_baptism.php?id=$baptism_id");
-    exit;
+    redirect("../dashboard/view_baptism.php?id=$baptism_id");
 }

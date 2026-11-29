@@ -144,6 +144,7 @@ $deaths = db_fetchAll($sql, $params);
                             <tr>
                                 <th>Name</th>
                                 <th>Date of Death</th>
+                                <th>Age at Death</th>
                                 <th>Date of Burial</th>
                                 <th>Place of Burial</th>
                                 <th>Minister</th>
@@ -155,13 +156,16 @@ $deaths = db_fetchAll($sql, $params);
                         <tbody>
                             <?php if (empty($deaths)): ?>
                             <tr>
-                                <td colspan="8" class="text-center py-4">No records found.</td>
+                                <td colspan="9" class="text-center py-4">No records found.</td>
                             </tr>
                             <?php else: ?>
-                                <?php foreach ($deaths as $row): ?>
+                                <?php foreach ($deaths as $row): 
+                                    $age_at_death = get_age($row['dob'] ?? null, $row['date_of_death'] ?? null);
+                                ?>
                                 <tr>
                                     <td><strong><?php echo h($row['first_name'] . ' ' . $row['last_name']); ?></strong></td>
                                     <td><?php echo h($row['date_of_death']); ?></td>
+                                    <td><span style="font-weight: 600; color: #38bdf8;"><?php echo $age_at_death ? h($age_at_death) : '-'; ?></span></td>
                                     <td><?php echo h($row['date_of_burial']); ?></td>
                                     <td><?php echo h($row['place_of_burial']); ?></td>
                                     <td><?php echo h($row['minister']); ?></td>

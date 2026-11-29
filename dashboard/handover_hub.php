@@ -23,8 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare("UPDATE parish_handovers SET status = 'Completed', incoming_accept_date = CURRENT_TIMESTAMP WHERE handover_id = ? AND incoming_priest_id = ?")
             ->execute([$handover_id, $user_id]);
     }
-    header("Location: handover_hub.php?success=Protocol updated.");
-    exit;
+    redirect("handover_hub.php?success=Protocol updated.");
 }
 
 // Fetch Handovers where the user is outgoing

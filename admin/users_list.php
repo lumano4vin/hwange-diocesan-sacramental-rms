@@ -20,7 +20,7 @@ if (isset($_GET['deactivate'])) {
         db_query("UPDATE users SET status = 'Inactive' WHERE user_id = ?", [$id]);
         set_flash("User account has been deactivated.", "warning");
     }
-    header("Location: users_list.php"); exit;
+    redirect("users_list.php");
 }
 
 // Handle Permanent Deletion
@@ -33,7 +33,7 @@ if (isset($_GET['delete'])) {
     } else {
         set_flash("This account cannot be deleted.", "error");
     }
-    header("Location: users_list.php"); exit;
+    redirect("users_list.php");
 }
 
 // Fetch all users with parish names

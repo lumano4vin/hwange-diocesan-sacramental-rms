@@ -40,8 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $new_hash = password_hash($new_password, PASSWORD_DEFAULT);
         db_query("UPDATE users SET password_hash = ? WHERE user_id = ?", [$new_hash, $user_id]);
 
-        header("Location: ../dashboard/settings.php?success=Password updated successfully");
-        exit;
+        redirect("../dashboard/settings.php?success=Password updated successfully");
 
     } catch (Exception $e) {
         die("Security error: " . $e->getMessage());

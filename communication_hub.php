@@ -43,8 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_message'])) {
         db_query("INSERT INTO communications (sender_id, parish_id, recipient_parish_id, subject, message, type) VALUES (?, ?, ?, ?, ?, ?)", 
             [$user_id, $parish_id, $recipient_id, $subject, $message, $type]);
         $new_id = $pdo->lastInsertId();
-        header("Location: communication_hub.php?thread=" . $new_id . "&success=" . urlencode("Canonical dispatch successful."));
-        exit;
+        redirect("communication_hub.php?thread=" . $new_id . "&success=" . urlencode("Canonical dispatch successful."));
     } else {
         $error = "Subject and Message details are required.";
     }
@@ -69,8 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_reply'])) {
                 $success = "Follow-up dispatched to Chancery.";
             }
         }
-        header("Location: communication_hub.php?thread=" . $thread_id . "&success=" . urlencode($success));
-        exit;
+        redirect("communication_hub.php?thread=" . $thread_id . "&success=" . urlencode($success));
     } else {
         $error = "Reply content cannot be empty.";
     }

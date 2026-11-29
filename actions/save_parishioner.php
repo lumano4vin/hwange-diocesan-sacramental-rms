@@ -57,8 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         // Redirect back to the directory
-        header("Location: ../dashboard/parishioners.php?msg=" . urlencode($message));
-        exit;
+        redirect("../dashboard/parishioners.php?msg=" . urlencode($message));
 
     } catch (PDOException $e) {
         die("Database Error: " . $e->getMessage());

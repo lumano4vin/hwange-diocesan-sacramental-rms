@@ -49,8 +49,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // 6. Audit Trail (Secondary Security Caution)
         log_audit($user_id, 'UPDATE_PROFILE', 'users', $user_id, "Self-service profile update. Username changed from {$user['username']} to $new_username");
 
-        header("Location: ../dashboard/settings.php?success=Account profile updated successfully. Please use your new username for next login.");
-        exit;
+        redirect("../dashboard/settings.php?success=Account profile updated successfully. Please use your new username for next login.");
 
     } catch (Exception $e) {
         die("Security error: " . $e->getMessage());

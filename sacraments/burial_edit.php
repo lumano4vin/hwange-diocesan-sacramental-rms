@@ -155,13 +155,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
                                 <div class="form-group">
                                     <label>Date of Death *</label>
-                                    <input type="date" name="date_of_death" required value="<?php echo h($record['date_of_death']); ?>" class="input-field">
+                                    <input type="date" name="date_of_death" id="date_of_death_edit" required value="<?php echo h($record['date_of_death']); ?>" class="input-field">
                                 </div>
                                 <div class="form-group">
                                     <label>Date of Burial</label>
                                     <input type="date" name="date_of_burial" value="<?php echo h($record['date_of_burial']); ?>" class="input-field">
                                 </div>
                             </div>
+                            <?php
+                            // Fetch DOB for the person in this record (for age display)
+                            $person_dob = db_fetch("SELECT dob FROM parishioners WHERE person_id = ?", [$record['person_id']])['dob'] ?? null;
+                            $current_age = get_age($person_dob, $record['date_of_death']);
+                            ?>
+                            <!-- Age at Death Live Display -->
+                            <div id="age-at-death-container" style="display:<?php echo ($person_dob && $record['date_of_death']) ? 'block' : 'none'; ?>; margin-bottom: 1.5rem;">
+                                <label style="display: block; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Calculated Age at Time of Death</label>
+                                <div style="padding: 1rem; background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.4); border-radius: 12px; color: #38bdf8; font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 0.6rem;">
+                                    <ion-icon name="hourglass-outline"></ion-icon>
+                                    <span id="age-at-death-value"><?php echo $current_age ? h($current_age) : '—'; ?></span>
+                                </div>
+                            </div>
+                            <input type="hidden" id="person_dob_edit" value="<?php echo h($person_dob ?? ''); ?>">
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
                                 <div class="form-group">
                                     <label>Place of Burial</label>
@@ -231,5 +245,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 
     <script src="../assets/js/main.js?v=1.6.2"></script>
+    <script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const dodInput = document.getElementById('date_of_death_edit');
+        const dobHidden = document.getElementById('person_dob_edit');
+        const ageContainer = document.getElementById('age-at-death-container');
+        const ageValue = document.getElementById('age-at-death-value');
+        if (!dodInput || !dobHidden) return;
+
+        function calcAge(dobStr, dodStr) {
+            if (!dobStr || !dodStr) return null;
+            const birth = new Date(dobStr);
+            const death = new Date(dodStr);
+            if (isNaN(birth) || isNaN(death) || death < birth) return null;
+            let years = death.getFullYear() - birth.getFullYear();
+            let months = death.getMonth() - birth.getMonth();
+            let days = death.getDate() - birth.getDate();
+            if (days < 0) { months--; days += new Date(death.getFullYear(), death.getMonth(), 0).getDate(); }
+            if (months < 0) { years--; months += 12; }
+            let parts = [];
+            if (years >= 18) {
+                parts.push(years + (years === 1 ? ' year' : ' years'));
+            } else if (years >= 1) {
+                parts.push(years + (years === 1 ? ' year' : ' years'));
+                if (months > 0) parts.push(months + (months === 1 ? ' month' : ' months'));
+            } else if (months > 0) {
+                parts.push(months + (months === 1 ? ' month' : ' months'));
+                if (days > 0) parts.push(days + (days === 1 ? ' day' : ' days'));
+            } else {
+                parts.push(days + (days === 1 ? ' day' : ' days'));
+            }
+            return parts.join(', ');
+        }
+
+        dodInput.addEventListener('change', function() {
+            const dob = dobHidden.value;
+            const dod = dodInput.value;
+            const age = calcAge(dob, dod);
+            if (age) {
+                ageValue.textContent = age;
+                ageContainer.style.display = 'block';
+            } else {
+                ageContainer.style.display = 'none';
+            }
+        });
+    });
+    </script>
 </body>
 </html>

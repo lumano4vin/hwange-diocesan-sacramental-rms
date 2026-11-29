@@ -156,12 +156,20 @@ $is_verified = ($record['status'] === 'Verified');
                 <div class="card-body">
                     <div class="info-grid">
                         <div class="info-item">
+                            <label>Date of Birth</label>
+                            <span><?php echo !empty($record['dob']) ? date('d M Y', strtotime($record['dob'])) : 'Not recorded'; ?></span>
+                        </div>
+                        <div class="info-item">
                             <label>Date of Death</label>
                             <span><?php echo date('d M Y', strtotime($record['date_of_death'])); ?></span>
                         </div>
                         <div class="info-item">
+                            <label>Age at Time of Death</label>
+                            <span style="color: #38bdf8; font-weight: 700;"><?php echo get_age($record['dob'], $record['date_of_death']) ?: 'Not calculated'; ?></span>
+                        </div>
+                        <div class="info-item">
                             <label>Date of Burial</label>
-                            <span><?php echo date('d M Y', strtotime($record['date_of_burial'])); ?></span>
+                            <span><?php echo !empty($record['date_of_burial']) ? date('d M Y', strtotime($record['date_of_burial'])) : 'Not recorded'; ?></span>
                         </div>
                         <div class="info-item">
                             <label>Place of Burial</label>

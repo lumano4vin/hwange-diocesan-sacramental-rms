@@ -47,7 +47,7 @@ $where = !empty($where_clauses) ? " WHERE " . implode(" AND ", $where_clauses) :
 
 // Fetch records with parish details and baptism links
 $records = db_fetchAll("
-    SELECT d.*, p.first_name, p.last_name, pa.parish_name, b.parish_id as bap_parish_id
+    SELECT d.*, p.first_name, p.last_name, p.dob, pa.parish_name, b.parish_id as bap_parish_id
     FROM deaths d 
     JOIN parishioners p ON d.person_id = p.person_id 
     JOIN parishes pa ON d.parish_id = pa.parish_id 
@@ -115,6 +115,7 @@ $records = db_fetchAll("
                                     <th style="padding: 1.25rem 2rem; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Deceased (Full Name)</th>
                                     <th style="padding: 1.25rem 2rem; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Parish / Mission</th>
                                     <th style="padding: 1.25rem 2rem; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Date of Death</th>
+                                    <th style="padding: 1.25rem 2rem; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Age at Death</th>
                                     <th style="padding: 1.25rem 2rem; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Baptism Notice</th>
                                     <th style="padding: 1.25rem 2rem; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px;">Action</th>
                                 </tr>
@@ -122,13 +123,15 @@ $records = db_fetchAll("
                             <tbody>
                                 <?php if (empty($records)): ?>
                                     <tr>
-                                        <td colspan="6" style="padding: 4rem; text-align: center; color: var(--text-muted);">
+                                        <td colspan="7" style="padding: 4rem; text-align: center; color: var(--text-muted);">
                                             <ion-icon name="moon-outline" style="font-size: 3rem; margin-bottom: 1rem; opacity: 0.2;"></ion-icon>
                                             <p>No death records found in the registry.</p>
                                         </td>
                                     </tr>
                                 <?php else: ?>
-                                    <?php foreach ($records as $row): ?>
+                                    <?php foreach ($records as $row): 
+                                        $age_at_death = get_age($row['dob'] ?? null, $row['date_of_death'] ?? null);
+                                    ?>
                                         <tr style="border-bottom: 1px solid rgba(255,255,255,0.03); transition: background 0.3s;" onmouseover="this.style.background='rgba(255,255,255,0.02)'" onmouseout="this.style.background='transparent'">
                                             <td style="padding: 1.25rem 2rem; font-family: monospace; font-size: 0.85rem; color: var(--accent);"><?php echo h($row['entry_number'] ?: 'D-'.str_pad($row['death_id'], 4, '0', STR_PAD_LEFT)); ?></td>
                                             <td style="padding: 1.25rem 2rem;">
@@ -136,6 +139,9 @@ $records = db_fetchAll("
                                             </td>
                                             <td style="padding: 1.25rem 2rem; font-size: 0.9rem; color: var(--text-muted);"><?php echo h($row['parish_name']); ?></td>
                                             <td style="padding: 1.25rem 2rem; font-size: 0.9rem;"><?php echo date('d M Y', strtotime($row['date_of_death'])); ?></td>
+                                            <td style="padding: 1.25rem 2rem; font-size: 0.9rem; font-weight: 600; color: #38bdf8;">
+                                                <?php echo $age_at_death ? h($age_at_death) : '<span style="color: var(--text-muted); font-weight: normal;">-</span>'; ?>
+                                            </td>
                                             <td style="padding: 1.25rem 2rem;">
                                                 <?php if (!empty($row['bap_parish_id']) && $row['bap_parish_id'] == $row['parish_id']): ?>
                                                     <span class="status-badge verified" style="font-size: 0.75rem; padding: 6px 12px; background: rgba(16, 185, 129, 0.15) !important; color: #10b981 !important; border: 1px solid rgba(16, 185, 129, 0.3) !important; font-weight: 700; text-transform: uppercase;">

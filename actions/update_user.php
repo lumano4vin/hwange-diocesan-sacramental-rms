@@ -87,8 +87,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         // Redirect back with success
-        header("Location: ../admin/users_list.php?msg=Staff+updated+successfully");
-        exit;
+        redirect("../admin/users_list.php?msg=Staff+updated+successfully");
 
     } catch (Exception $e) {
         die("Error updating staff member: " . $e->getMessage());

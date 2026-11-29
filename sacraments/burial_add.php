@@ -16,9 +16,9 @@ $header_subtitle = "Enter canonical funeral details into the Diocesan archives."
 // Fetch parishioners and parishes for dropdowns
 $user_parish_id = !is_admin() ? ($_SESSION['parish_id'] ?? null) : null;
 if ($user_parish_id) {
-    $parishioners = db_fetchAll("SELECT person_id, first_name, last_name, other_names FROM parishioners WHERE current_parish_id = ? ORDER BY last_name, first_name", [$user_parish_id]);
+    $parishioners = db_fetchAll("SELECT person_id, first_name, last_name, other_names, dob FROM parishioners WHERE current_parish_id = ? ORDER BY last_name, first_name", [$user_parish_id]);
 } else {
-    $parishioners = db_fetchAll("SELECT person_id, first_name, last_name, other_names FROM parishioners ORDER BY last_name, first_name");
+    $parishioners = db_fetchAll("SELECT person_id, first_name, last_name, other_names, dob FROM parishioners ORDER BY last_name, first_name");
 }
 $parishes = db_fetchAll("SELECT parish_id, parish_name FROM parishes ORDER BY parish_name");
 
@@ -166,10 +166,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
                                 <div class="form-group" id="registered-subject-group">
                                     <label style="display: block; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Faithful Subject *</label>
-                                    <select name="person_id" required style="width: 100%; padding: 1rem; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; color: white;">
-                                        <option value="">-- Select Parishioner --</option>
+                                    <select name="person_id" id="person_id_select" required style="width: 100%; padding: 1rem; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; color: white;">
+                                        <option value="" data-dob="">-- Select Parishioner --</option>
                                         <?php foreach ($parishioners as $p): ?>
-                                            <option value="<?php echo $p['person_id']; ?>" <?php echo $preselected_id == $p['person_id'] ? 'selected' : ''; ?>>
+                                            <option value="<?php echo $p['person_id']; ?>" data-dob="<?php echo h($p['dob'] ?? ''); ?>" <?php echo $preselected_id == $p['person_id'] ? 'selected' : ''; ?>>
                                                 <?php echo h($p['last_name'] . ', ' . $p['first_name']); ?>
                                             </option>
                                         <?php endforeach; ?>
@@ -247,11 +247,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
                                 <div class="form-group">
                                     <label style="display: block; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Date of Death *</label>
-                                    <input type="date" name="date_of_death" required style="width: 100%; padding: 1rem; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; color: white;">
+                                    <input type="date" name="date_of_death" id="date_of_death" required style="width: 100%; padding: 1rem; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; color: white;">
                                 </div>
                                 <div class="form-group">
                                     <label style="display: block; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Date of Burial</label>
                                     <input type="date" name="date_of_burial" style="width: 100%; padding: 1rem; background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; color: white;">
+                                </div>
+                            </div>
+                            <!-- Age at Death Live Display -->
+                            <div id="age-at-death-container" style="display:none; margin-bottom: 1.5rem;">
+                                <label style="display: block; font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 8px;">Calculated Age at Time of Death</label>
+                                <div style="padding: 1rem; background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.4); border-radius: 12px; color: #38bdf8; font-weight: 700; font-size: 1.05rem; display: flex; align-items: center; gap: 0.6rem;">
+                                    <ion-icon name="hourglass-outline"></ion-icon>
+                                    <span id="age-at-death-value">—</span>
                                 </div>
                             </div>
                             <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem;">
@@ -334,6 +342,58 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         const inputUnregLast = document.querySelector('input[name="unregistered_last_name"]');
         const selectUnregGender = document.querySelector('select[name="unregistered_gender"]');
         const inputUnregDob = document.querySelector('input[name="unregistered_dob"]');
+        const dateOfDeathInput = document.getElementById('date_of_death');
+        const ageContainer = document.getElementById('age-at-death-container');
+        const ageValue = document.getElementById('age-at-death-value');
+
+        // --- Age at Death Calculator ---
+        function calcAge(dobStr, dodStr) {
+            if (!dobStr || !dodStr) return null;
+            const birth = new Date(dobStr);
+            const death = new Date(dodStr);
+            if (isNaN(birth) || isNaN(death) || death < birth) return null;
+            let years = death.getFullYear() - birth.getFullYear();
+            let months = death.getMonth() - birth.getMonth();
+            let days = death.getDate() - birth.getDate();
+            if (days < 0) { months--; days += new Date(death.getFullYear(), death.getMonth(), 0).getDate(); }
+            if (months < 0) { years--; months += 12; }
+            let parts = [];
+            if (years >= 18) {
+                parts.push(years + (years === 1 ? ' year' : ' years'));
+            } else if (years >= 1) {
+                parts.push(years + (years === 1 ? ' year' : ' years'));
+                if (months > 0) parts.push(months + (months === 1 ? ' month' : ' months'));
+            } else if (months > 0) {
+                parts.push(months + (months === 1 ? ' month' : ' months'));
+                if (days > 0) parts.push(days + (days === 1 ? ' day' : ' days'));
+            } else {
+                parts.push(days + (days === 1 ? ' day' : ' days'));
+            }
+            return parts.join(', ');
+        }
+
+        function updateAgeDisplay() {
+            const dod = dateOfDeathInput ? dateOfDeathInput.value : '';
+            let dob = '';
+            if (radioRegistered && radioRegistered.checked) {
+                // Get DOB from selected parishioner option's data attribute
+                const selectedOpt = selectPerson ? selectPerson.options[selectPerson.selectedIndex] : null;
+                dob = selectedOpt ? (selectedOpt.getAttribute('data-dob') || '') : '';
+            } else {
+                dob = inputUnregDob ? inputUnregDob.value : '';
+            }
+            const age = calcAge(dob, dod);
+            if (age && ageContainer && ageValue) {
+                ageValue.textContent = age;
+                ageContainer.style.display = 'block';
+            } else if (ageContainer) {
+                ageContainer.style.display = 'none';
+            }
+        }
+
+        if (selectPerson) selectPerson.addEventListener('change', updateAgeDisplay);
+        if (dateOfDeathInput) dateOfDeathInput.addEventListener('change', updateAgeDisplay);
+        if (inputUnregDob) inputUnregDob.addEventListener('change', updateAgeDisplay);
 
         function toggleRegistrationType() {
             if (radioRegistered.checked) {
@@ -365,6 +425,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 document.getElementById('lbl-reg-registered').style.background = 'transparent';
                 document.getElementById('lbl-reg-registered').style.border = 'none';
             }
+            updateAgeDisplay();
         }
 
         radioRegistered.addEventListener('change', toggleRegistrationType);

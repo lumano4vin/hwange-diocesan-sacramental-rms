@@ -119,6 +119,14 @@ try {
                                 <input type="date" name="date_of_burial" id="date_of_burial">
                             </div>
                         </div>
+                        <!-- Age at Death Live Display -->
+                        <div class="form-group" id="age-at-death-container" style="display:none;">
+                            <label>Calculated Age at Time of Death</label>
+                            <div id="age-at-death-display" style="padding: 0.8rem 1rem; background: rgba(56,189,248,0.08); border: 1px solid rgba(56,189,248,0.4); border-radius: 0.5rem; color: #38bdf8; font-weight: 700; font-size: 1rem; display: flex; align-items: center; gap: 0.5rem;">
+                                <ion-icon name="hourglass-outline"></ion-icon>
+                                <span id="age-at-death-value">—</span>
+                            </div>
+                        </div>
                         <div class="form-group">
                             <label for="place_of_burial">Place of Burial / Cemetery</label>
                             <input type="text" name="place_of_burial" id="place_of_burial" required placeholder="e.g., Hwange Cemetery">
@@ -210,5 +218,41 @@ try {
         .btn-large { width: 100%; padding: 1.25rem; font-size: 1.1rem; }
         .form-action-area { padding-top: 1rem; }
     </style>
+    <script>
+    // Live Age at Death Calculator
+    function calcAgeAtDeath() {
+        const dob = document.getElementById('dob').value;
+        const dod = document.getElementById('date_of_death').value;
+        const container = document.getElementById('age-at-death-container');
+        const display = document.getElementById('age-at-death-value');
+        if (!dob || !dod) { container.style.display = 'none'; return; }
+        const birth = new Date(dob);
+        const death = new Date(dod);
+        if (isNaN(birth) || isNaN(death) || death < birth) { container.style.display = 'none'; return; }
+        let years = death.getFullYear() - birth.getFullYear();
+        let months = death.getMonth() - birth.getMonth();
+        let days = death.getDate() - birth.getDate();
+        if (days < 0) { months--; days += new Date(death.getFullYear(), death.getMonth(), 0).getDate(); }
+        if (months < 0) { years--; months += 12; }
+        let parts = [];
+        if (years >= 18) {
+            parts.push(years + (years === 1 ? ' year' : ' years'));
+        } else if (years >= 1) {
+            parts.push(years + (years === 1 ? ' year' : ' years'));
+            if (months > 0) parts.push(months + (months === 1 ? ' month' : ' months'));
+        } else if (months > 0) {
+            parts.push(months + (months === 1 ? ' month' : ' months'));
+            if (days > 0) parts.push(days + (days === 1 ? ' day' : ' days'));
+        } else {
+            parts.push(days + (days === 1 ? ' day' : ' days'));
+        }
+        display.textContent = parts.join(', ');
+        container.style.display = 'block';
+    }
+    document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('dob').addEventListener('change', calcAgeAtDeath);
+        document.getElementById('date_of_death').addEventListener('change', calcAgeAtDeath);
+    });
+    </script>
 </body>
 </html>

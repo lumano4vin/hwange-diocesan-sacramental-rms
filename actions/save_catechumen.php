@@ -39,8 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         );
 
         $_SESSION['flash_success'] = "Catechumen added successfully.";
-        header("Location: ../dashboard/rcia.php");
-        exit;
+        redirect("../dashboard/rcia.php");
 
     } catch (Exception $e) {
         $_SESSION['flash_error'] = "Database error: " . $e->getMessage();
