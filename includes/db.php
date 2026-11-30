@@ -149,10 +149,18 @@ function rms_pull_db_from_cloud($tmp_sqlite, $meta_file) {
 
     $meta = file_exists($meta_file) ? (@json_decode(@file_get_contents($meta_file), true) ?: []) : [];
     $has_local = file_exists($tmp_sqlite) && filesize($tmp_sqlite) > 0;
-    $is_post = (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST');
+    $is_mutating = (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST');
+    if (!$is_mutating && !empty($_GET)) {
+        foreach (['action', 'delete', 'deactivate', 'activate', 'approve', 'verify', 'reject', 'toggle', 'reset', 'remove'] as $mk) {
+            if (isset($_GET[$mk])) {
+                $is_mutating = true;
+                break;
+            }
+        }
+    }
     $age = time() - (int)($meta['checked_at'] ?? 0);
 
-    if ($has_local && !$is_post && $age < 2) {
+    if ($has_local && !$is_mutating && $age < 2) {
         return true;
     }
 
@@ -166,7 +174,15 @@ function rms_pull_db_from_cloud($tmp_sqlite, $meta_file) {
         $headers[] = 'If-None-Match: ' . $meta['etag'];
     }
 
-    $res = rms_cloud_http('GET', 'https://api.github.com/gists/' . $gist_id, $headers, null, 6);
+    $res = ['status' => 0, 'headers' => [], 'body' => false];
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        $res = rms_cloud_http('GET', 'https://api.github.com/gists/' . $gist_id, $headers, null, $attempt === 0 ? 8 : 10);
+        if ($res['status'] === 304 || $res['status'] === 200 || ($res['status'] >= 400 && $res['status'] < 500 && $res['status'] !== 429)) {
+            break;
+        }
+        usleep(300000);
+    }
+
     if ($res['status'] === 304 && $has_local) {
         $meta['checked_at'] = time();
         @file_put_contents($meta_file, json_encode($meta));
@@ -184,7 +200,7 @@ function rms_pull_db_from_cloud($tmp_sqlite, $meta_file) {
                     'User-Agent: HwangeRMS',
                     'Accept: text/plain'
                 ];
-                $raw_res = rms_cloud_http('GET', $file_info['raw_url'], $raw_headers, null, 8);
+                $raw_res = rms_cloud_http('GET', $file_info['raw_url'], $raw_headers, null, 10);
                 if ($raw_res['status'] === 200) {
                     $b64 = $raw_res['body'];
                 }
@@ -209,6 +225,13 @@ function rms_pull_db_from_cloud($tmp_sqlite, $meta_file) {
                             'hash' => @md5_file($tmp_sqlite)
                         ];
                         @file_put_contents($meta_file, json_encode($meta));
+                        // Clear stale UI caches so this container immediately reflects newly pulled records
+                        $tmp_dir = sys_get_temp_dir();
+                        foreach (['dash_cache_*.json', 'header_cache_*.json'] as $pat) {
+                            foreach (@glob($tmp_dir . '/' . $pat) ?: [] as $cf) {
+                                @unlink($cf);
+                            }
+                        }
                         return true;
                     }
                 }
@@ -269,7 +292,14 @@ function rms_sync_db_to_cloud($force = false) {
         'User-Agent: HwangeRMS'
     ];
 
-    $res = rms_cloud_http('PATCH', 'https://api.github.com/gists/' . $gist_id, $headers, $payload, 10);
+    $res = ['status' => 0, 'headers' => [], 'body' => false];
+    for ($attempt = 0; $attempt < 2; $attempt++) {
+        $res = rms_cloud_http('PATCH', 'https://api.github.com/gists/' . $gist_id, $headers, $payload, $attempt === 0 ? 10 : 12);
+        if ($res['status'] === 200 || ($res['status'] >= 400 && $res['status'] < 500 && $res['status'] !== 429)) {
+            break;
+        }
+        usleep(400000);
+    }
     if ($res['status'] === 200) {
         $GLOBALS['rms_db_synced'] = true;
         $GLOBALS['rms_initial_db_hash'] = $current_hash;
@@ -307,10 +337,15 @@ if (file_exists($sqlite_file)) {
         $GLOBALS['rms_sqlite_path'] = $tmp_sqlite;
         $GLOBALS['rms_meta_path'] = $meta_file;
 
-        rms_pull_db_from_cloud($tmp_sqlite, $meta_file);
+        $pulled = rms_pull_db_from_cloud($tmp_sqlite, $meta_file);
 
         if (!file_exists($tmp_sqlite) || filesize($tmp_sqlite) === 0) {
             @copy($sqlite_file, $tmp_sqlite);
+            // Anti-rollback safeguard: if Cloud Vault is configured but pull failed on cold start,
+            // never allow this stale fallback.sqlite copy to overwrite the live Cloud Vault Gist.
+            if (!$pulled && getenv('RMS_CLOUD_GIST_ID') && getenv('RMS_CLOUD_TOKEN')) {
+                $GLOBALS['rms_skip_cloud_sync'] = true;
+            }
         }
         if (file_exists($tmp_sqlite) && filesize($tmp_sqlite) > 0) {
             $sqlite_file = $tmp_sqlite;

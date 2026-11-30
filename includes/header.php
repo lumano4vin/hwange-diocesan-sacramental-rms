@@ -73,7 +73,7 @@ $base = get_base_url();
         <div class="notification-center" style="display: flex; align-items: center; gap: 1rem;">
             
             <!-- Auto-Sync Indicator -->
-            <div id="sync-indicator" title="Sync Status" style="font-size: 1.5rem; color: var(--text-muted); display: flex; align-items: center; justify-content: center;">
+            <div id="sync-indicator" title="<?php echo (getenv('VERCEL') || !empty($GLOBALS['rms_is_serverless'])) ? 'Cloud Vault Sync Active' : 'Sync Status'; ?>" style="font-size: 1.5rem; color: <?php echo (getenv('VERCEL') || !empty($GLOBALS['rms_is_serverless'])) ? '#10b981' : 'var(--text-muted)'; ?>; display: flex; align-items: center; justify-content: center;">
                 <ion-icon name="cloud-done-outline"></ion-icon>
             </div>
 
@@ -262,5 +262,7 @@ $base = get_base_url();
     </div>
 </div>
 
-<!-- Auto-Sync Cloud Engine -->
+<?php if (!getenv('VERCEL') && empty($GLOBALS['rms_is_serverless'])): ?>
+<!-- Auto-Sync Cloud Engine (Local Offline-First Mode Only) -->
 <script src="<?php echo $base; ?>assets/js/autosync.js"></script>
+<?php endif; ?>

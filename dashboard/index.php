@@ -185,31 +185,6 @@ try {
 // Check for empty parishes (System Initialization Status)
         $parish_count = $total_parish_count;
 
-// Automated Backup Checking Logic (Integrated with Audit Logs)
-$last_backup_audit = db_fetch("SELECT created_at FROM audit_logs WHERE action_type = 'BACKUP' ORDER BY created_at DESC LIMIT 1");
-$days_since_backup = 999;
-$last_backup_date = "Never";
-
-if ($last_backup_audit) {
-    $days_since_backup = floor((time() - strtotime($last_backup_audit['created_at'])) / 86400);
-    $last_backup_date = date('d M Y, H:i', strtotime($last_backup_audit['created_at']));
-}
-
-// Also check physical files in the Backups folder (for manual file-based backups)
-$backup_dir = __DIR__ . '/../Backups';
-if (is_dir($backup_dir)) {
-    $backups = glob($backup_dir . '/database_backup_*.sqlite');
-    if (!empty($backups)) {
-        usort($backups, function($a, $b) { return filemtime($b) - filemtime($a); });
-        $file_days = floor((time() - filemtime($backups[0])) / 86400);
-        if ($file_days < $days_since_backup) {
-            $days_since_backup = $file_days;
-            $last_backup_date = date('d M Y, H:i', filemtime($backups[0]));
-        }
-    }
-}
-$needs_backup = false; // Disabled recurring dashboard banner; backups are managed in Data Vault & System Settings
-
 // 3. Today at a Glance Stats
 $today = date('Y-m-d');
 $week_ago = date('Y-m-d', strtotime('-7 days'));
@@ -400,11 +375,11 @@ $feed_title = $is_admin ? "Global Mission Feed" : "Local Mission Activity";
 
     $cache_data = compact(
         'totals', 'reports_count', 'total_parish_count', 'missing_reports', 'reporting_percentage',
-        'p_events', 'd_events', 'total_parishes', 'parish_count', 'last_backup_audit', 
+        'p_events', 'd_events', 'total_parishes', 'parish_count', 
         'today_count', 'pending_count', 'pending_queue', 'recent_logs', 
         'last_user_activity', 'results', 'mission_feed', 'feed_title',
-        'chart_data', 'heatmap_data', 'max_activity', 'needs_backup', 
-        'days_since_backup', 'last_backup_date', 'random_tip', 'can_verify_global', 'resume_url'
+        'chart_data', 'heatmap_data', 'max_activity', 
+        'random_tip', 'can_verify_global', 'resume_url'
     );
     @file_put_contents($cache_file, json_encode($cache_data));
 }
@@ -524,35 +499,6 @@ $user_role = ucfirst($_SESSION['role']);
                     border-color: var(--accent) !important;
                 }
             </style>
-            
-            <?php if ($needs_backup): ?>
-            <!-- Automated Backup Reminder -->
-            <div class="card" style="background: rgba(239, 68, 68, 0.1); border: 1px solid var(--error); margin-bottom: 2rem; display: flex; align-items: center; justify-content: space-between; padding: 1.5rem; gap: 1.5rem; border-radius: 1.5rem;">
-                <div style="display: flex; align-items: center; gap: 1.25rem;">
-                    <div style="font-size: 2.5rem; color: var(--error);"><ion-icon name="warning-outline"></ion-icon></div>
-                    <div>
-                        <h3 style="color: white; margin-bottom: 4px;">Offline Backup Recommended</h3>
-                        <p style="color: var(--text-muted); font-size: 0.9rem; line-height: 1.5;">
-                            It has been <strong style="color: var(--error);"><?php echo $days_since_backup >= 999 ? 'a very long time' : $days_since_backup . ' days'; ?></strong> since your last secure backup. 
-                            To protect canonical records from hard drive failures, please insert a Flash Drive and run the Backup Utility.
-                            <br><span style="font-size: 0.8rem; color: rgba(255,255,255,0.4);">Last verified backup: <?php echo $last_backup_date; ?></span>
-                        </p>
-                    </div>
-                </div>
-                <div style="text-align: right; min-width: 220px; display: flex; flex-direction: column; gap: 10px;">
-                    <div style="background: rgba(255,255,255,0.05); padding: 10px; border-radius: 8px; border: 1px dashed var(--error);">
-                        <p style="color: white; font-size: 0.75rem; font-family: monospace; margin: 0;">Offline Archive Utility:</p>
-                        <p style="color: var(--error); font-size: 0.85rem; font-weight: 700; margin: 4px 0 0 0;">BACKUP_DATABASE.bat</p>
-                    </div>
-                    <?php if (is_admin()): ?>
-                        <a href="../actions/backup.php" class="btn btn-primary" style="background: var(--error); border-color: var(--error); color: white; width: 100%; font-size: 0.8rem; padding: 10px;">
-                            <ion-icon name="cloud-download-outline"></ion-icon>
-                            Download Secure Backup
-                        </a>
-                    <?php endif; ?>
-                </div>
-            </div>
-            <?php endif; ?>
 
             <?php if ($parish_count == 0): ?>
             <!-- System Initialization Alert -->
