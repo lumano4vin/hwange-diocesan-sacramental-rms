@@ -513,6 +513,41 @@ $verify_urls = get_certificate_verification_url('ordination', $id, $record['veri
 </head>
 <body>
 
+    <!-- Theme Selector Top Bar (Hidden on Print) -->
+    <div class="no-print theme-selector" style="position: sticky; top: 0; background: white; padding: 0.8rem 2rem; border-bottom: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.05); z-index: 1000; display: flex; align-items: center; justify-content: center; gap: 1.5rem; font-family: 'Inter', sans-serif;">
+        <div style="display: flex; align-items: center; gap: 1rem;">
+            <h4 style="margin: 0; font-family: 'Outfit'; font-size: 0.9rem; color: #0f172a; white-space: nowrap;">Aesthetics:</h4>
+            <div style="display: flex; gap: 0.5rem;">
+                <button onclick="setTheme('default')" class="theme-btn active" data-theme="default" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">Classic</button>
+                <button onclick="setTheme('heirloom')" class="theme-btn" data-theme="heirloom" style="background: linear-gradient(135deg, #1e3a8a, #d4af37); color: white; border: none; padding: 0.4rem 0.8rem; font-size: 0.75rem;">Heirloom ✨</button>
+                <button onclick="setTheme('gold-leaf')" class="theme-btn" data-theme="gold-leaf" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">Gold Leaf</button>
+                <button onclick="setTheme('latin')" class="theme-btn" data-theme="latin" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">Latin</button>
+                <button onclick="setTheme('minimal')" class="theme-btn" data-theme="minimal" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">Minimal</button>
+            </div>
+        </div>
+        
+        <div style="height: 24px; width: 1px; background: #e2e8f0;"></div>
+
+        <div style="display: flex; align-items: center; gap: 1rem;">
+            <select class="lang-selector" style="padding: 6px 12px; border-radius: 6px; border: 1px solid #e2e8f0; font-weight: 600; font-size: 0.8rem;" onchange="location.href='?id=<?php echo $id; ?>&lang='+this.value">
+                <option value="en" <?php echo $lang == 'en' ? 'selected' : ''; ?>>English</option>
+                <option value="to" <?php echo $lang == 'to' ? 'selected' : ''; ?>>Tonga</option>
+                <option value="nb" <?php echo $lang == 'nb' ? 'selected' : ''; ?>>Nambya</option>
+                <option value="cw" <?php echo $lang == 'cw' ? 'selected' : ''; ?>>Chewa</option>
+                <option value="nd" <?php echo $lang == 'nd' ? 'selected' : ''; ?>>Ndebele</option>
+                <option value="sh" <?php echo $lang == 'sh' ? 'selected' : ''; ?>>Shona</option>
+                <option value="la" <?php echo $lang == 'la' ? 'selected' : ''; ?>>Latin</option>
+            </select>
+            <button onclick="window.print()" style="background: #1e3a8a; color: white; border: none; padding: 0.5rem 1.2rem; border-radius: 6px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 0.85rem;">
+                <ion-icon name="print-outline"></ion-icon> Print
+            </button>
+            <button onclick="downloadPDF()" style="background: #0ea5e9; color: white; border: none; padding: 0.5rem 1.2rem; border-radius: 6px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 0.85rem;">
+                <ion-icon name="download-outline"></ion-icon> PDF
+            </button>
+            <a href="../dashboard/ordinations.php" style="font-size: 0.8rem; color: #64748b; text-decoration: none; font-weight: 600;">Exit</a>
+        </div>
+    </div>
+
     <div class="certificate-container">
         <div class="header">
             <h1 class="diocese-name"><?php echo $DIOCESE_NAME; ?></h1>
@@ -524,7 +559,7 @@ $verify_urls = get_certificate_verification_url('ordination', $id, $record['veri
 
         <div class="content">
             <p><?php echo get_localized_label('certify', $lang); ?></p>
-            <div class="field-value"><?php echo h($record['title'] . ' ' . $record['first_name'] . ' ' . $record['last_name']); ?></div>
+            <div class="field-value"><?php echo h(trim(($record['title'] ?? '') . ' ' . $record['first_name'] . ' ' . $record['last_name'])); ?></div>
             <span class="field-label"><?php echo $t['full_name'] ?? 'Full Name'; ?></span>
             
             <?php if (!empty($record['congregation'])): ?>
@@ -614,46 +649,6 @@ $verify_urls = get_certificate_verification_url('ordination', $id, $record['veri
     <style>
         body.theme-heirloom .heirloom-only { display: block !important; }
         body.theme-heirloom .heirloom-hide { display: none !important; }
-    </style>
-
-    <!-- Theme Selector Top Bar (Hidden on Print) -->
-    <div class="no-print theme-selector" style="position: sticky; top: 0; background: white; padding: 0.8rem 2rem; border-bottom: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.05); z-index: 1000; display: flex; align-items: center; justify-content: center; gap: 1.5rem; font-family: 'Inter', sans-serif;">
-        <div style="display: flex; align-items: center; gap: 1rem;">
-            <h4 style="margin: 0; font-family: 'Outfit'; font-size: 0.9rem; color: #0f172a; white-space: nowrap;">Aesthetics:</h4>
-            <div style="display: flex; gap: 0.5rem;">
-                <button onclick="setTheme('default')" class="theme-btn active" data-theme="default" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">Classic</button>
-                <button onclick="setTheme('heirloom')" class="theme-btn" data-theme="heirloom" style="background: linear-gradient(135deg, #1e3a8a, #d4af37); color: white; border: none; padding: 0.4rem 0.8rem; font-size: 0.75rem;">Heirloom ✨</button>
-                <button onclick="setTheme('gold-leaf')" class="theme-btn" data-theme="gold-leaf" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">Gold Leaf</button>
-                <button onclick="setTheme('latin')" class="theme-btn" data-theme="latin" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">Latin</button>
-                <button onclick="setTheme('minimal')" class="theme-btn" data-theme="minimal" style="padding: 0.4rem 0.8rem; font-size: 0.75rem;">Minimal</button>
-            </div>
-        </div>
-        
-        <div style="height: 24px; width: 1px; background: #e2e8f0;"></div>
-
-        <div style="display: flex; align-items: center; gap: 1rem;">
-            <select class="lang-selector" style="padding: 6px 12px; border-radius: 6px; border: 1px solid #e2e8f0; font-weight: 600; font-size: 0.8rem;" onchange="location.href='?id=<?php echo $id; ?>&lang='+this.value">
-                <option value="en" <?php echo $lang == 'en' ? 'selected' : ''; ?>>English</option>
-                <option value="to" <?php echo $lang == 'to' ? 'selected' : ''; ?>>Tonga</option>
-                <option value="nb" <?php echo $lang == 'nb' ? 'selected' : ''; ?>>Nambya</option>
-                <option value="cw" <?php echo $lang == 'cw' ? 'selected' : ''; ?>>Chewa</option>
-                <option value="nd" <?php echo $lang == 'nd' ? 'selected' : ''; ?>>Ndebele</option>
-                <option value="sh" <?php echo $lang == 'sh' ? 'selected' : ''; ?>>Shona</option>
-            
-                <option value="la" <?php echo $lang == 'la' ? 'selected' : ''; ?>>Latin</option>
-            </select>
-            <button onclick="window.print()" style="background: #1e3a8a; color: white; border: none; padding: 0.5rem 1.2rem; border-radius: 6px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 0.85rem;">
-                <ion-icon name="print-outline"></ion-icon> Print
-            </button>
-            <button onclick="downloadPDF()" style="background: #0ea5e9; color: white; border: none; padding: 0.5rem 1.2rem; border-radius: 6px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 8px; font-size: 0.85rem;">
-                <ion-icon name="download-outline"></ion-icon> PDF
-            </button>
-            <a href="../dashboard/ordinations.php" style="font-size: 0.8rem; color: #64748b; text-decoration: none; font-weight: 600;">Exit</a>
-        </div>
-    </div>
-
-    <style>
-        body.theme-heirloom .heirloom-only { display: block !important; }
     </style>
 
     <script type="module" src="https://unpkg.com/ionicons@7.1.0/dist/ionicons/ionicons.esm.js"></script>

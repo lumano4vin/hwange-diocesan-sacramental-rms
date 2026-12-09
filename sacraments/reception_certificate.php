@@ -499,7 +499,7 @@ $verify_urls = get_certificate_verification_url('reception', $id, $record['verif
                 <?php if ($record['previous_baptism_date']): ?>
                     on <span style="font-weight: 700; color: var(--navy);"><?php echo format_certificate_date($record['previous_baptism_date']); ?></span>
                 <?php endif; ?>,<br>
-                was this day solemnly received into the <span style="font-weight: 700; color: var(--navy);">Full Communion</span> of the Catholic Church
+                was solemnly received into the <span style="font-weight: 700; color: var(--navy);">Full Communion</span> of the Catholic Church through the
             </p>
             <div class="sacrament-declaration">Profession of Faith</div>
 
@@ -571,10 +571,15 @@ $verify_urls = get_certificate_verification_url('reception', $id, $record['verif
         </script>
         
         <div class="canonical-meta heirloom-hide">
-            Registry Ref: <?php echo h($record['register_book_number']); ?> / <?php echo h($record['page_number']); ?> / <?php echo h($record['entry_number']); ?><br>
+            Registry Ref: <?php echo h($record['register_book_number'] ?: 'I'); ?> / <?php echo h($record['page_number'] ?: '-'); ?> / <?php echo h($record['entry_number'] ?: 'R-'.str_pad($record['reception_id'], 4, '0', STR_PAD_LEFT)); ?><br>
             Generated via Hwange Diocesan Sacramental RMS
         </div>
     </div>
+
+    <style>
+        body.theme-heirloom .heirloom-only { display: block !important; }
+        body.theme-heirloom .heirloom-hide { display: none !important; }
+    </style>
 
     <!-- PDF Generation Script -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>

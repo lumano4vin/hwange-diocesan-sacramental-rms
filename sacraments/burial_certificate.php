@@ -521,7 +521,7 @@ $verify_urls = get_certificate_verification_url('burial', $id, $record['verifica
 
     <script>
         function setTheme(theme) {
-            document.body.classList.remove('theme-gold-leaf', 'theme-latin', 'theme-minimal');
+            document.body.classList.remove('theme-gold-leaf', 'theme-latin', 'theme-minimal', 'theme-heirloom');
             if (theme !== 'default') {
                 document.body.classList.add('theme-' + theme);
             }
@@ -544,7 +544,7 @@ $verify_urls = get_certificate_verification_url('burial', $id, $record['verifica
         </div>
 
         <div class="content">
-            <p><?php echo $t['certify']; ?> that</p>
+            <p><?php echo $t['certify']; ?></p>
             <div class="field-value"><?php echo h($record['first_name'] . ' ' . ($record['other_names'] ? $record['other_names'] . ' ' : '') . $record['last_name']); ?></div>
             <span class="field-label"><?php echo $t['deceased_name']; ?></span>
 

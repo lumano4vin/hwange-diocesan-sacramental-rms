@@ -546,7 +546,7 @@ $verify_urls = get_certificate_verification_url('confirmation', $id, $record['ve
 
         <div class="content">
             <div style="font-size: 40px; margin-bottom: 20px;">🕊️</div>
-            <p><?php echo $t['certify']; ?> that</p>
+            <p><?php echo $t['certify']; ?></p>
             <div class="field-value"><?php echo h($record['first_name'] . ' ' . ($record['other_names'] ? $record['other_names'] . ' ' : '') . $record['last_name']); ?></div>
             <span class="field-label"><?php echo $t['confirmand']; ?></span>
 
@@ -571,7 +571,9 @@ $verify_urls = get_certificate_verification_url('confirmation', $id, $record['ve
                     <span class="field-label"><?php echo $t['minister']; ?></span>
                     <div class="field-value" style="min-width: 350px;"><?php echo h($record['minister']); ?></div>
                 </div>
-                        <div class="heirloom-only" style="display: none; margin-top: 10px; font-family: 'Cinzel', serif; font-size: 13px; color: var(--navy); border-top: 1px solid rgba(212, 175, 55, 0.2); padding-top: 10px;">
+            </div>
+
+            <div class="heirloom-only" style="display: none; margin-top: 10px; font-family: 'Cinzel', serif; font-size: 13px; color: var(--navy); border-top: 1px solid rgba(212, 175, 55, 0.2); padding-top: 10px;">
                 <span style="color: #d4af37; font-weight: 700;"><?php echo strtoupper($t['canonical_ref']); ?>:</span> C-<?php echo h(str_pad($record['confirmation_id'], 4, '0', STR_PAD_LEFT)); ?> &nbsp; | &nbsp; 
                 <span style="color: #d4af37; font-weight: 700;">BOOK:</span> <?php echo h($record['register_book_number'] ?: 'I'); ?> &nbsp; | &nbsp; 
                 <span style="color: #d4af37; font-weight: 700;">PAGE:</span> <?php echo h($record['page_number'] ?: '-'); ?>
@@ -604,7 +606,6 @@ $verify_urls = get_certificate_verification_url('confirmation', $id, $record['ve
                 <div class="heirloom-only" style="display: none; font-size: 8px; color: #cbd5e1; margin-top: 3px; font-family: monospace; letter-spacing: 0.5px;">GUID: <?php echo $record['guid']; ?></div>
             </div>
         </div>
- </div>
 
         <script>
             (function() {

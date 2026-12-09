@@ -553,21 +553,6 @@ $verify_urls = get_certificate_verification_url('marriage', $id, $record['verifi
         </div>
     </div>
 
-    <script>
-        function setTheme(theme) {
-            document.body.classList.remove('theme-gold-leaf', 'theme-latin', 'theme-minimal');
-            if (theme !== 'default') {
-                document.body.classList.add('theme-' + theme);
-            }
-            document.querySelectorAll('.theme-btn').forEach(btn => {
-                btn.classList.remove('active');
-                if (btn.getAttribute('data-theme') === theme) {
-                    btn.classList.add('active');
-                }
-            });
-        }
-    </script>
-
     <div class="certificate-container">
         <div class="header">
             <h1 class="diocese-name"><?php echo $DIOCESE_NAME; ?></h1>
@@ -578,10 +563,7 @@ $verify_urls = get_certificate_verification_url('marriage', $id, $record['verifi
         </div>
 
         <div class="content">
-            <?php if ($lang == 'en'): ?>
-                <p><?php echo $t['joined_in']; ?></p>
-            <?php endif; ?>
-            <div class="sacrament-declaration"><?php echo $t['married']; ?></div>
+            <p><?php echo $t['certify']; ?></p>
 
             <div class="couple-display">
                 <div>
@@ -594,6 +576,11 @@ $verify_urls = get_certificate_verification_url('marriage', $id, $record['verifi
                     <span class="field-label"><?php echo $t['bride']; ?></span>
                 </div>
             </div>
+
+            <?php if ($lang == 'en'): ?>
+                <p><?php echo $t['joined_in']; ?></p>
+            <?php endif; ?>
+            <div class="sacrament-declaration"><?php echo $t['married']; ?></div>
 
             <p><?php echo $t['in_parish']; ?></p>
             <div class="field-value" style="min-width: 300px;"><?php echo h($record['parish_name']); ?></div>

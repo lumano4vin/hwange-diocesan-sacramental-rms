@@ -288,6 +288,72 @@ function is_admin() {
 }
 
 /**
+ * Check if the current user has diocesan-wide oversight view access
+ */
+function is_diocesan_viewer() {
+    $role = strtolower($_SESSION['role'] ?? '');
+    return in_array($role, ['admin', 'chancellor', 'observer', 'viewer', 'bishop']);
+}
+
+/**
+ * Resolve active parish context for parish-scoped registers.
+ * Refreshes stale session parish_id from DB, supports diocesan oversight roles,
+ * and falls back gracefully to read-only parish browsing for unassigned accounts.
+ */
+function resolve_parish_context($finance_mode = false) {
+    $is_admin_role = is_admin();
+    $is_oversight = is_diocesan_viewer();
+
+    $session_parish_id = (int)($_SESSION['parish_id'] ?? 0);
+
+    // Refresh from DB if session/cookie has no parish_id (e.g. newly assigned parish)
+    if ($session_parish_id <= 0 && !empty($_SESSION['user_id'])) {
+        $u_row = db_fetch("SELECT parish_id FROM users WHERE user_id = ?", [(int)$_SESSION['user_id']]);
+        if (!empty($u_row['parish_id'])) {
+            $session_parish_id = (int)$u_row['parish_id'];
+            $_SESSION['parish_id'] = $session_parish_id;
+            sync_auth_cookie();
+        }
+    }
+
+    $is_unassigned_fallback = (!$is_oversight && $session_parish_id <= 0);
+    $can_switch_parish = ($is_oversight || $is_unassigned_fallback);
+
+    $parish_id = $session_parish_id;
+    if ($can_switch_parish) {
+        if (!empty($_GET['parish_id'])) {
+            $parish_id = (int)$_GET['parish_id'];
+        } elseif ($parish_id <= 0) {
+            $first_parish = db_fetch("SELECT parish_id FROM parishes ORDER BY parish_name ASC LIMIT 1");
+            $parish_id = (int)($first_parish['parish_id'] ?? 0);
+        }
+    }
+
+    $parish = $parish_id > 0 ? db_fetch("SELECT * FROM parishes WHERE parish_id = ?", [$parish_id]) : null;
+    if (!$parish && $can_switch_parish) {
+        $parish = db_fetch("SELECT * FROM parishes ORDER BY parish_name ASC LIMIT 1");
+        $parish_id = (int)($parish['parish_id'] ?? 0);
+    }
+
+    $all_parishes = $can_switch_parish
+        ? db_fetchAll("SELECT parish_id, parish_name FROM parishes ORDER BY parish_name ASC")
+        : [];
+
+    $has_write_role = $finance_mode ? can_manage_finances() : can_edit();
+    $can_modify = $is_admin_role || ($has_write_role && $session_parish_id > 0 && $session_parish_id === $parish_id);
+
+    return [
+        'parish_id' => $parish_id,
+        'parish' => $parish,
+        'all_parishes' => $all_parishes,
+        'can_switch_parish' => $can_switch_parish,
+        'can_modify' => $can_modify,
+        'is_unassigned_fallback' => $is_unassigned_fallback,
+        'is_admin_role' => $is_admin_role,
+    ];
+}
+
+/**
  * Check if the current user is a Cleric (Priest/Deacon)
  */
 function is_cleric() {
@@ -337,9 +403,9 @@ function get_certificate_text($lang = 'en') {
             'communion' => 'The Sacrament of First Holy Communion',
             'buried' => 'Given Christian Burial',
             'in_parish' => 'in the Parish/Mission of',
-            'minister' => 'Minister of Sacraments',
+            'minister' => 'Minister of the Sacrament',
             'officiant' => 'Officiant',
-            'godparents' => 'Godparent',
+            'godparents' => 'Godparent(s)',
             'sponsors' => 'Sponsors',
             'witnesses' => 'Witnesses',
             'father' => 'Father',
