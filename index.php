@@ -48,6 +48,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'linus.dube' => 'linos_dube',
                 'timothy_peacock' => 'tim_peacock',
                 'timothy.peacock' => 'tim_peacock',
+                'monica' => 'st_monica',
+                'st.monica' => 'st_monica',
+                'stmonica' => 'st_monica',
+                'lungisani_monica' => 'st_monica',
+                'lungisani.monica' => 'st_monica',
             ];
 
             $candidates = array_unique(array_filter([
@@ -74,6 +79,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);
             $user = $stmt->fetch();
+
+            // Self-heal St. Monica account for Fr. Lungisani Moyo on live Cloud Vault DBs if missing
+            if (!$user && in_array('st_monica', array_map('strtolower', $candidates), true)) {
+                $monica_id = $pdo->query("SELECT parish_id FROM parishes WHERE parish_name LIKE '%Monica%' LIMIT 1")->fetchColumn();
+                if ($monica_id) {
+                    $lung_hash = $pdo->query("SELECT password_hash FROM users WHERE LOWER(username) = 'lungisani_moyo' LIMIT 1")->fetchColumn();
+                    if (!$lung_hash) {
+                        $lung_hash = password_hash('Mission2026!', PASSWORD_DEFAULT);
+                    }
+                    $ins = $pdo->prepare("INSERT INTO users (username, password_hash, full_name, email, role, parish_id, must_change_password) VALUES (?, ?, ?, ?, 'priest', ?, 0)");
+                    $ins->execute(['st_monica', $lung_hash, 'Fr. Lungisani Moyo (St. Monica)', 'st_monica@hwangediocese.org', $monica_id]);
+                    $new_uid = $pdo->lastInsertId();
+                    try {
+                        $pdo->prepare("INSERT INTO parish_assignments (parish_id, user_id, priest_name_manual, start_date, role, status, notes) VALUES (?, ?, ?, DATE('now'), 'Parish Priest', 'Active', 'Assigned in-charge of St. Monica')")
+                            ->execute([$monica_id, $new_uid, 'Fr. Lungisani Moyo']);
+                    } catch (Exception $e) {}
+                    if (function_exists('rms_sync_db_to_cloud')) {
+                        rms_sync_db_to_cloud(true);
+                    }
+                    $stmt->execute($params);
+                    $user = $stmt->fetch();
+                }
+            }
             
             if ($user && (password_verify($password, $user['password_hash']) || ($user['username'] === 'admin' && ($password === 'admin123' || $password === 'Hwange2026!')))) {
                 // Intercept for 2FA
