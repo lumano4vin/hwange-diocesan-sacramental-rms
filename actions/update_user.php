@@ -17,19 +17,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = !empty(trim($_POST['email'] ?? '')) ? trim($_POST['email']) : null;
     $role = $_POST['role'];
     $parish_id = !empty($_POST['parish_id']) ? $_POST['parish_id'] : null;
-    $status = $_POST['status'] ?? 'active';
+    $status = strtolower(trim((string)($_POST['status'] ?? 'active'))) === 'inactive' ? 'inactive' : 'active';
+    $deactivation_reason = trim($_POST['deactivation_reason'] ?? '');
+    $deactivation_notes = trim($_POST['deactivation_notes'] ?? '');
+    if ($deactivation_reason !== '' && $deactivation_notes !== '') {
+        $full_reason = $deactivation_reason . ' — ' . $deactivation_notes;
+    } else {
+        $full_reason = $deactivation_reason ?: $deactivation_notes;
+    }
     $new_password = $_POST['new_password'];
 
+    // Prevent an admin from deactivating their own account
+    if ((int)$user_id === (int)($_SESSION['user_id'] ?? 0) && $status === 'inactive') {
+        set_flash("You cannot deactivate your own admin account.", "error");
+        redirect("../admin/users_list.php");
+        exit;
+    }
+
+    ensure_user_deactivation_columns();
+
     try {
-        // Fetch previous role and parish_id to detect changes
-        $old_user = db_fetch("SELECT role, parish_id FROM users WHERE user_id = ?", [$user_id]);
+        // Fetch previous role, status, and parish_id to detect changes
+        $old_user = db_fetch("SELECT role, parish_id, status FROM users WHERE user_id = ?", [$user_id]);
         $old_parish_id = $old_user ? $old_user['parish_id'] : null;
         $old_role = $old_user ? strtolower($old_user['role']) : '';
+        $old_status = strtolower(trim((string)($old_user['status'] ?? 'active')));
 
-        // 1. Basic Update (Always update these fields)
-        $sql = "UPDATE users SET full_name = ?, username = ?, email = ?, role = ?, parish_id = ?, status = ? WHERE user_id = ?";
-        $params = [$full_name, $username, $email, $role, $parish_id, $status, $user_id];
-        db_query($sql, $params);
+        // 1. Basic Update (including deactivation reason / metadata)
+        if ($status === 'inactive') {
+            $deact_at = ($old_status !== 'inactive') ? date('Y-m-d H:i:s') : null;
+            if ($deact_at !== null) {
+                $sql = "UPDATE users SET full_name = ?, username = ?, email = ?, role = ?, parish_id = ?, status = ?, deactivation_reason = ?, deactivated_at = ?, deactivated_by = ? WHERE user_id = ?";
+                db_query($sql, [$full_name, $username, $email, $role, $parish_id, 'inactive', $full_reason, $deact_at, $_SESSION['user_id'], $user_id]);
+            } else {
+                $sql = "UPDATE users SET full_name = ?, username = ?, email = ?, role = ?, parish_id = ?, status = ?, deactivation_reason = ? WHERE user_id = ?";
+                db_query($sql, [$full_name, $username, $email, $role, $parish_id, 'inactive', $full_reason, $user_id]);
+            }
+            if ($old_status !== 'inactive') {
+                log_audit($_SESSION['user_id'], 'DEACTIVATE', 'users', $user_id, "Deactivated {$full_name}. Reason: " . ($full_reason ?: 'Not specified'));
+            }
+        } else {
+            $sql = "UPDATE users SET full_name = ?, username = ?, email = ?, role = ?, parish_id = ?, status = 'active', deactivation_reason = NULL, deactivated_at = NULL, deactivated_by = NULL WHERE user_id = ?";
+            db_query($sql, [$full_name, $username, $email, $role, $parish_id, $user_id]);
+            if ($old_status === 'inactive') {
+                log_audit($_SESSION['user_id'], 'REACTIVATE', 'users', $user_id, "Reactivated {$full_name}");
+            }
+        }
 
         // Sync parish assignments and priest_in_charge_id
         $new_role_lower = strtolower($role);

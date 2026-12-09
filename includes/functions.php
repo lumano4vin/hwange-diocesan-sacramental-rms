@@ -237,6 +237,21 @@ function require_login() {
         header("Location: " . get_base_url() . "index.php?error=unauthorized");
         exit;
     }
+    // Enforce live account deactivation: immediately log out deactivated users
+    try {
+        $u_check = db_fetch("SELECT status FROM users WHERE user_id = ?", [(int)$_SESSION['user_id']]);
+        if ($u_check && strtolower(trim((string)($u_check['status'] ?? 'active'))) === 'inactive') {
+            session_unset();
+            session_destroy();
+            if (function_exists('clear_auth_cookie')) {
+                clear_auth_cookie();
+            }
+            header("Location: " . get_base_url() . "index.php?error=account_disabled");
+            exit;
+        }
+    } catch (Exception $e) {
+        // Non-fatal
+    }
 }
 
 /**
@@ -258,6 +273,35 @@ function require_role($role) {
 function can_edit() {
     $role = strtolower($_SESSION['role'] ?? '');
     return in_array($role, ['admin', 'chancellor', 'priest', 'deacon', 'secretary']);
+}
+
+function get_deactivation_reasons() {
+    return [
+        'Transferred out of Diocese',
+        'No longer part of Parish / Diocesan Team',
+        'End of Appointment / Contract',
+        'Retired from Active Ministry',
+        'Study Leave / Sabbatical',
+        'Suspended / Administrative Hold',
+        'Deceased (RIP)',
+        'Other'
+    ];
+}
+
+function ensure_user_deactivation_columns() {
+    global $pdo;
+    static $done = false;
+    if ($done || !$pdo) return;
+    $done = true;
+    try {
+        if (function_exists('db_add_column_if_missing')) {
+            db_add_column_if_missing($pdo, 'users', "deactivation_reason TEXT DEFAULT NULL");
+            db_add_column_if_missing($pdo, 'users', "deactivated_at DATETIME DEFAULT NULL");
+            db_add_column_if_missing($pdo, 'users', "deactivated_by INTEGER DEFAULT NULL");
+        }
+    } catch (Exception $e) {
+        // Non-fatal if column already exists
+    }
 }
 
 function get_supported_payment_methods() {

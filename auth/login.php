@@ -58,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $params = array_map('strtolower', array_merge($candidates, $candidates, $candidates, $candidates));
     $user = db_fetch($sql, $params);
 
-    if ($user && $user['status'] === 'inactive') {
+    if ($user && strtolower(trim((string)($user['status'] ?? 'active'))) === 'inactive') {
         redirect('../index.php?error=account_disabled');
     }
 

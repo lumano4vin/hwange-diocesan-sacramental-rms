@@ -8,6 +8,7 @@ require_once '../includes/functions.php';
 
 // Protect the page - Only Admins can manage users
 require_admin();
+ensure_user_deactivation_columns();
 
 $id = $_GET['id'] ?? null;
 if (!$id) {
@@ -121,12 +122,43 @@ unset($_SESSION['flash']);
                                 </div>
                                 <div>
                                     <label style="color: var(--text-muted); font-size: 0.8rem; font-weight: 600; margin-bottom: 0.4rem; display: block;">Account Status</label>
-                                    <select name="status" style="width: 100%; padding: 0.8rem; background: #1e293b; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: white; box-sizing: border-box;">
-                                        <option value="Active"   <?php echo ($user['status'] ?? 'Active') === 'Active'   ? 'selected' : ''; ?>>Active</option>
-                                        <option value="Inactive" <?php echo ($user['status'] ?? 'Active') === 'Inactive' ? 'selected' : ''; ?>>Inactive / Suspended</option>
+                                    <?php $cur_status_lower = strtolower(trim((string)($user['status'] ?? 'active'))); ?>
+                                    <select name="status" id="account_status_select" onchange="toggleDeactivationBox()" style="width: 100%; padding: 0.8rem; background: #1e293b; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; color: white; box-sizing: border-box;">
+                                        <option value="active"   <?php echo $cur_status_lower !== 'inactive' ? 'selected' : ''; ?>>Active (Currently Serving)</option>
+                                        <option value="inactive" <?php echo $cur_status_lower === 'inactive' ? 'selected' : ''; ?>>Inactive / Deactivated</option>
                                     </select>
                                 </div>
                             </div>
+
+                            <!-- Deactivation Reason (Shown when Inactive) -->
+                            <div id="deactivation_reason_box" style="display: <?php echo $cur_status_lower === 'inactive' ? 'block' : 'none'; ?>; margin-bottom: 1.5rem; padding: 1.25rem; background: rgba(239, 68, 68, 0.07); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 10px;">
+                                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem;">
+                                    <div>
+                                        <label style="color: #fca5a5; font-size: 0.78rem; font-weight: 700; margin-bottom: 0.4rem; display: block;">Reason for Deactivation</label>
+                                        <select name="deactivation_reason" style="width: 100%; padding: 0.75rem; background: #1e293b; border: 1px solid rgba(239,68,68,0.35); border-radius: 8px; color: white; box-sizing: border-box;">
+                                            <option value="">Select reason...</option>
+                                            <?php
+                                            $saved_reason = $user['deactivation_reason'] ?? '';
+                                            foreach (get_deactivation_reasons() as $r_opt):
+                                                $is_sel = ($saved_reason !== '' && strpos($saved_reason, $r_opt) === 0);
+                                            ?>
+                                                <option value="<?php echo h($r_opt); ?>" <?php echo $is_sel ? 'selected' : ''; ?>><?php echo h($r_opt); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label style="color: #fca5a5; font-size: 0.78rem; font-weight: 700; margin-bottom: 0.4rem; display: block;">Additional Notes (Optional)</label>
+                                        <input type="text" name="deactivation_notes" value="<?php echo h(strpos($saved_reason, ' — ') !== false ? explode(' — ', $saved_reason, 2)[1] : ''); ?>" placeholder="e.g. Transferred to another diocese / left team"
+                                            style="width: 100%; padding: 0.75rem; background: rgba(15,23,42,0.7); border: 1px solid rgba(239,68,68,0.35); border-radius: 8px; color: white; box-sizing: border-box;">
+                                    </div>
+                                </div>
+                            </div>
+                            <script>
+                                function toggleDeactivationBox() {
+                                    const sel = document.getElementById('account_status_select');
+                                    document.getElementById('deactivation_reason_box').style.display = (sel.value === 'inactive') ? 'block' : 'none';
+                                }
+                            </script>
 
                             <!-- Optional: Reset Password -->
                             <div style="margin-bottom: 1.5rem; padding: 1.25rem; background: rgba(56,189,248,0.05); border: 1px dashed rgba(56,189,248,0.3); border-radius: 10px;">
