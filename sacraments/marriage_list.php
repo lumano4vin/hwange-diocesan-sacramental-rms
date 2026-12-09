@@ -182,9 +182,11 @@ $records = db_fetchAll("
                                             <td style="padding: 1.25rem 2rem;">
                                                 <div style="display: flex; gap: 0.75rem;">
                                                     <a href="marriage_certificate.php?id=<?php echo $row['marriage_id']; ?>" target="_blank" title="Download Certificate" style="color: #f472b6; font-size: 1.25rem;"><ion-icon name="print-outline"></ion-icon></a>
-                                                    <a href="marriage_edit.php?id=<?php echo $row['marriage_id']; ?>" title="Edit Record" style="color: var(--accent); font-size: 1.25rem;"><ion-icon name="create-outline"></ion-icon></a>
                                                     <a href="view_marriage.php?id=<?php echo $row['marriage_id']; ?>" title="View Full Details" style="color: white; font-size: 1.25rem;"><ion-icon name="eye-outline"></ion-icon></a>
-                                                    <?php if (is_admin()): ?>
+                                                    <?php if (has_record_permission($row, 'edit')): ?>
+                                                        <a href="marriage_edit.php?id=<?php echo $row['marriage_id']; ?>" title="Edit Record" style="color: var(--accent); font-size: 1.25rem;"><ion-icon name="create-outline"></ion-icon></a>
+                                                    <?php endif; ?>
+                                                    <?php if (has_record_permission($row, 'delete')): ?>
                                                         <a href="../actions/delete_record.php?type=marriage&id=<?php echo $row['marriage_id']; ?>" 
                                                            onclick="return confirm('WARNING: Permanent deletion of canonical records is logged and IRREVERSIBLE. Proceed?')" 
                                                            title="Delete Record" style="color: var(--error); font-size: 1.25rem;">

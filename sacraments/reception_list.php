@@ -92,7 +92,12 @@ $receptions = db_fetchAll("
                                     <a href="reception_certificate.php?id=<?php echo $r['reception_id']; ?>" class="btn btn-sm btn-secondary" title="Print Certificate">
                                         <ion-icon name="print-outline"></ion-icon>
                                     </a>
-                                    <?php if (is_admin()): ?>
+                                    <?php if (has_record_permission($r, 'edit')): ?>
+                                        <a href="reception_edit.php?id=<?php echo $r['reception_id']; ?>" class="btn btn-sm btn-secondary" title="Edit Record">
+                                            <ion-icon name="create-outline"></ion-icon>
+                                        </a>
+                                    <?php endif; ?>
+                                    <?php if (has_record_permission($r, 'delete')): ?>
                                         <a href="../actions/delete_record.php?type=reception&id=<?php echo $r['reception_id']; ?>" 
                                            class="btn btn-sm btn-danger" 
                                            onclick="return confirm('WARNING: You are about to permanently delete this canonical record. This action is logged and IRREVERSIBLE. Proceed?')" 

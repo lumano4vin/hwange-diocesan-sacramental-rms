@@ -172,11 +172,19 @@ $records = db_fetchAll($sql, $params);
                                         <?php endif; ?>
 
                                         <?php if (has_record_permission($row, 'edit')): ?>
-                                        <a href="edit_ordination.php?id=<?php echo $row['record_id']; ?>" class="action-btn edit" title="Edit">
+                                        <a href="../sacraments/vocations_edit.php?id=<?php echo $row['record_id']; ?>" class="action-btn edit" title="Edit Record">
                                             <ion-icon name="create-outline"></ion-icon>
                                         </a>
                                         <?php else: ?>
                                         <span class="action-btn locked" title="Record locked for your role"><ion-icon name="lock-closed-outline"></ion-icon></span>
+                                        <?php endif; ?>
+
+                                        <?php if (has_record_permission($row, 'delete')): ?>
+                                        <a href="../actions/delete_record.php?type=ordination&id=<?php echo $row['record_id']; ?>"
+                                           onclick="return confirm('WARNING: Permanent deletion of canonical records is logged and IRREVERSIBLE. Proceed?')"
+                                           class="action-btn" style="color: var(--error);" title="Delete Record">
+                                            <ion-icon name="trash-outline"></ion-icon>
+                                        </a>
                                         <?php endif; ?>
                                     </td>
                                 </tr>

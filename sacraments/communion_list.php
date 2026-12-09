@@ -140,7 +140,10 @@ $records = db_fetchAll("
                                                 <div style="display: flex; gap: 0.75rem;">
                                                     <a href="communion_certificate.php?id=<?php echo $row['communion_id']; ?>" target="_blank" title="Download Certificate" style="color: #fbbf24; font-size: 1.25rem;"><ion-icon name="print-outline"></ion-icon></a>
                                                     <a href="view_communion.php?id=<?php echo $row['communion_id']; ?>" title="View Full Details" style="color: white; font-size: 1.25rem;"><ion-icon name="eye-outline"></ion-icon></a>
-                                                    <?php if (is_admin()): ?>
+                                                    <?php if (has_record_permission($row, 'edit')): ?>
+                                                        <a href="communion_edit.php?id=<?php echo $row['communion_id']; ?>" title="Edit Record" style="color: var(--accent); font-size: 1.25rem;"><ion-icon name="create-outline"></ion-icon></a>
+                                                    <?php endif; ?>
+                                                    <?php if (has_record_permission($row, 'delete')): ?>
                                                         <a href="../actions/delete_record.php?type=communion&id=<?php echo $row['communion_id']; ?>" 
                                                            onclick="return confirm('WARNING: Permanent deletion of canonical records is logged and IRREVERSIBLE. Proceed?')" 
                                                            title="Delete Record" style="color: var(--error); font-size: 1.25rem;">

@@ -149,10 +149,10 @@ $records = db_fetchAll("
                                                 <div style="display: flex; gap: 0.75rem;">
                                                     <a href="baptism_certificate.php?id=<?php echo $row['baptism_id']; ?>" target="_blank" title="Download Certificate" style="color: #38bdf8; font-size: 1.25rem;"><ion-icon name="print-outline"></ion-icon></a>
                                                     <a href="view_baptism.php?id=<?php echo $row['baptism_id']; ?>" title="View Full Details" style="color: white; font-size: 1.25rem;"><ion-icon name="eye-outline"></ion-icon></a>
-                                                    <?php if (can_edit()): ?>
-                                                        <a href="baptism_edit.php?id=<?php echo $row['baptism_id']; ?>" title="Edit Record" style="color: var(--text-muted); font-size: 1.25rem;"><ion-icon name="create-outline"></ion-icon></a>
+                                                    <?php if (has_record_permission($row, 'edit')): ?>
+                                                        <a href="baptism_edit.php?id=<?php echo $row['baptism_id']; ?>" title="Edit Record" style="color: var(--accent); font-size: 1.25rem;"><ion-icon name="create-outline"></ion-icon></a>
                                                     <?php endif; ?>
-                                                    <?php if (is_admin()): ?>
+                                                    <?php if (has_record_permission($row, 'delete')): ?>
                                                         <a href="../actions/delete_record.php?type=baptism&id=<?php echo $row['baptism_id']; ?>" 
                                                            onclick="return confirm('WARNING: Permanent deletion of canonical records is logged and IRREVERSIBLE. Proceed?')" 
                                                            title="Delete Record" style="color: var(--error); font-size: 1.25rem;">

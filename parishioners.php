@@ -220,13 +220,13 @@ if (!is_admin() && !empty($_SESSION['parish_id'])) {
                                             <td style="padding: 1.25rem 2rem;">
                                                 <div style="display: flex; gap: 0.75rem;">
                                                     <a href="parishioners/view.php?id=<?php echo $p['person_id']; ?>" title="View Faithful Profile" style="color: var(--accent); font-size: 1.25rem;"><ion-icon name="person-circle-outline"></ion-icon></a>
-                                                    <?php if (can_edit()): ?>
+                                                    <?php if (has_record_permission($p, 'edit')): ?>
                                                         <a href="parishioners/edit.php?id=<?php echo $p['person_id']; ?>" title="Edit Record" style="color: white; font-size: 1.25rem;"><ion-icon name="create-outline"></ion-icon></a>
                                                     <?php endif; ?>
-                                                    <?php if (is_admin()): ?>
+                                                    <?php if (has_record_permission($p, 'delete')): ?>
                                                         <a href="actions/delete_record.php?type=parishioner&id=<?php echo $p['person_id']; ?>" 
-                                                           onclick="return confirm('CRITICAL WARNING: Deleting a parishioner will NOT remove their sacramental records but will break canonical links. Only proceed if this is a duplicate entry. Proceed?')" 
-                                                           title="Delete Record" style="color: var(--error); font-size: 1.25rem;">
+                                                           onclick="return confirm('Delete this parishioner profile? (Blocked automatically if sacramental records are still attached. Logged in audit trail.)')" 
+                                                           title="Delete Duplicate / Mistaken Record" style="color: var(--error); font-size: 1.25rem;">
                                                             <ion-icon name="trash-outline"></ion-icon>
                                                         </a>
                                                     <?php endif; ?>

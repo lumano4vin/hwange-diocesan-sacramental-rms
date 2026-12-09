@@ -141,7 +141,10 @@ $records = db_fetchAll("
                                                 <div style="display: flex; gap: 0.75rem;">
                                                     <a href="confirmation_certificate.php?id=<?php echo $row['confirmation_id']; ?>" target="_blank" title="Download Certificate" style="color: #ef4444; font-size: 1.25rem;"><ion-icon name="print-outline"></ion-icon></a>
                                                     <a href="view_confirmation.php?id=<?php echo $row['confirmation_id']; ?>" title="View Full Details" style="color: white; font-size: 1.25rem;"><ion-icon name="eye-outline"></ion-icon></a>
-                                                    <?php if (is_admin()): ?>
+                                                    <?php if (has_record_permission($row, 'edit')): ?>
+                                                        <a href="confirmation_edit.php?id=<?php echo $row['confirmation_id']; ?>" title="Edit Record" style="color: var(--accent); font-size: 1.25rem;"><ion-icon name="create-outline"></ion-icon></a>
+                                                    <?php endif; ?>
+                                                    <?php if (has_record_permission($row, 'delete')): ?>
                                                         <a href="../actions/delete_record.php?type=confirmation&id=<?php echo $row['confirmation_id']; ?>" 
                                                            onclick="return confirm('WARNING: Permanent deletion of canonical records is logged and IRREVERSIBLE. Proceed?')" 
                                                            title="Delete Record" style="color: var(--error); font-size: 1.25rem;">

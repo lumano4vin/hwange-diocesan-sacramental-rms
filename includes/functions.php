@@ -690,7 +690,7 @@ function has_record_permission($record, $action = 'view') {
     
     $user_role = strtolower($_SESSION['role'] ?? '');
     $user_parish_id = $_SESSION['parish_id'] ?? null;
-    $record_parish_id = $record['parish_id'] ?? null;
+    $record_parish_id = $record['parish_id'] ?? ($record['current_parish_id'] ?? null);
     $status = $record['status'] ?? 'Verified';
 
     // 1. Super Admins
@@ -714,21 +714,17 @@ function has_record_permission($record, $action = 'view') {
             return true;
 
         case 'edit':
-            // RULE: Verified records are LOCKED for Secretaries. 
-            // Only Priests, Deacons or Admins can unlock/modify.
-            if ($status === 'Verified') {
-                return ($user_role === 'priest' || $user_role === 'deacon');
-            }
-            return true; // Everyone in parish can edit 'Draft' records
+            // Parish editors (Priest, Deacon, Secretary) can correct typos/mistakes in their own parish
+            return can_edit();
 
         case 'verify':
             // RULE: Only clergy can verify canonical data
             return ($user_role === 'priest' || $user_role === 'deacon');
 
         case 'delete':
-            // RULE: No one at the parish level can permanently delete.
-            // This ensures canonical persistence. Only Diocesan Admin (Chancery) can hard-delete.
-            return ($user_role === 'admin' || $user_role === 'chancellor');
+            // Parish editors (Priest, Deacon, Secretary) can delete duplicate/mistaken entries in their own parish
+            // All deletions are fully audit-logged with previous data preserved.
+            return can_edit();
 
         default:
             return false;
