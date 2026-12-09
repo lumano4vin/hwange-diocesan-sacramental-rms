@@ -33,7 +33,53 @@ $parish_name = '';
 $parish_location = '';
 $extra_meta = [];
 
-if ($source === 'intention') {
+if ($source === 'disbursement') {
+    require_once __DIR__ . '/../includes/disbursements_helper.php';
+    ensure_disbursements_table();
+
+    $row = db_fetch("
+        SELECT d.*, p.parish_name, p.location as parish_location,
+               u_app.full_name as approver_name, u_dis.full_name as bursar_name, u_ack.full_name as ack_name
+        FROM diocesan_disbursements d
+        LEFT JOIN parishes p ON d.parish_id = p.parish_id
+        LEFT JOIN users u_app ON d.approved_by = u_app.user_id
+        LEFT JOIN users u_dis ON d.disbursed_by = u_dis.user_id
+        LEFT JOIN users u_ack ON d.acknowledged_by = u_ack.user_id
+        WHERE d.disbursement_id = ?
+    ", [$id]);
+
+    if (!$row) {
+        die('Disbursement voucher not found.');
+    }
+    $uid = (int)($_SESSION['user_id'] ?? 0);
+    $pid = (int)($_SESSION['parish_id'] ?? 0);
+    if (!is_admin() && (int)$row['recipient_user_id'] !== $uid && (int)$row['submitted_by'] !== $uid && ($pid <= 0 || (int)$row['parish_id'] !== $pid)) {
+        http_response_code(403);
+        die('Unauthorized: You do not have permission to print this voucher.');
+    }
+
+    $doc_title = 'DIOCESAN PAYMENT VOUCHER';
+    $accent_color = '#6d28d9';
+    $ref_no = 'DD-' . str_pad((string)$row['disbursement_id'], 5, '0', STR_PAD_LEFT);
+    $date_val = !empty($row['disbursed_at']) ? $row['disbursed_at'] : ($row['created_at'] ?: date('Y-m-d'));
+    $currency = trim((string)($row['currency'] ?? 'USD')) ?: 'USD';
+    $amount = (float)($row['amount'] ?? 0);
+    $payment_method = $row['payout_method'] ?: 'Bank Transfer';
+    $account_label = !empty($row['payout_account']) ? ('Account / Mobile: ' . $row['payout_account']) : 'Diocesan Chancery Treasury';
+    $category_label = $row['category'] ?? 'Clergy Disbursement';
+    $description = $row['description'] ?? '';
+    $party_label = 'Payee / Recipient';
+    $party_name = $row['recipient_name'] ?? '';
+    $recorded_by_name = $row['bursar_name'] ?: ($row['approver_name'] ?: 'Diocesan Chancery');
+    $parish_name = $row['parish_name'] ?: 'Diocesan Chancery Office';
+    $parish_location = $row['parish_location'] ?? 'Hwange Diocese';
+    if (!empty($row['disbursement_ref'])) $extra_meta['Transaction Reference #'] = $row['disbursement_ref'];
+    if (!empty($row['approver_name'])) $extra_meta['Approved By'] = $row['approver_name'];
+    if (!empty($row['bursar_name'])) $extra_meta['Disbursed By'] = $row['bursar_name'];
+    if (!empty($row['acknowledged_at'])) {
+        $extra_meta['Recipient Confirmation'] = 'Confirmed Received by ' . ($row['ack_name'] ?: $party_name) . ' on ' . date('d M Y H:i', strtotime($row['acknowledged_at']));
+    }
+} elseif ($source === 'intention') {
     $row = db_fetch("
         SELECT m.*, p.parish_name, p.location as parish_location,
                u.full_name as celebrant_name, r.full_name as recorded_by_name
@@ -299,7 +345,7 @@ $cur_symbol = ($currency === 'USD') ? 'USD $' : (($currency === 'ZAR') ? 'ZAR R'
 </head>
 <body>
     <div class="toolbar no-print">
-        <a href="<?php echo $source === 'intention' ? 'mass_intentions.php' : 'daily_ledger.php'; ?>" class="btn btn-back">← Back</a>
+        <a href="<?php echo $source === 'disbursement' ? 'disbursements.php' : ($source === 'intention' ? 'mass_intentions.php' : 'daily_ledger.php'); ?>" class="btn btn-back">← Back</a>
         <button onclick="window.print()" class="btn btn-print">🖨️ Print Receipt / Voucher</button>
     </div>
 

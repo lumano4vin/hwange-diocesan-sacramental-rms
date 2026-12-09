@@ -146,6 +146,12 @@ require_once 'version.php';
                     <span>Daily Cash Ledger</span>
                 </a>
             </li>
+            <li class="<?php echo $current_page == 'disbursements.php' ? 'active' : ''; ?>">
+                <a href="<?php echo $base; ?>dashboard/disbursements.php">
+                    <ion-icon name="wallet-outline" style="color: #a78bfa;"></ion-icon>
+                    <span>Stipends &amp; Reimbursements</span>
+                </a>
+            </li>
             <li class="<?php echo $current_page == 'parish_reports.php' ? 'active' : ''; ?>">
                 <a href="<?php echo $base; ?>dashboard/parish_reports.php">
                     <ion-icon name="document-text-outline" style="color: var(--accent);"></ion-icon>
