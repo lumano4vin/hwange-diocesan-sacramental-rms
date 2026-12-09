@@ -126,7 +126,7 @@ try {
                             <select name="new_title" id="new_title" required>
                                 <option value="">Select Title...</option>
                                 <option value="Rev. Fr.">Rev. Fr. (Father)</option>
-                                <option value="Rev. Mr.">Rev. Mr. (Deacon)</option>
+                                <option value="Rev.">Rev. (Deacon)</option>
                                 <option value="Sr.">Sr. (Sister)</option>
                                 <option value="Br.">Br. (Brother)</option>
                                 <option value="Msgr.">Msgr. (Monsignor)</option>
