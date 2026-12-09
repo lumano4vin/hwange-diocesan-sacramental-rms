@@ -117,6 +117,17 @@ $modules = [
         'add_url' => 'sacraments/reception_add.php',
         'count' => $counts['receptions'],
         'canon' => 'Canon 883: Those who are received into full communion with the Catholic Church have the right to full sacramental participation.'
+    ],
+    [
+        'id' => 'ordinations',
+        'title' => 'Holy Orders & Religious Professions',
+        'desc' => 'Canonical registry of Diaconate, Priesthood, Episcopate, and Religious Vows (Sisters & Brothers).',
+        'icon' => 'ribbon-outline',
+        'color' => '#10b981',
+        'list_url' => 'dashboard/ordinations.php',
+        'add_url' => 'dashboard/add_ordination.php',
+        'count' => $counts['ordinations'],
+        'canon' => 'Canon 1053 & 535 §2: Ordinations and perpetual religious professions are recorded and noted in the baptismal register.'
     ]
 
 ];

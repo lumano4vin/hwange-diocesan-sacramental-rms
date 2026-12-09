@@ -37,7 +37,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $person = db_fetch($find_sql, [$first_name, $last_name, $dob]);
         
         if (!$person) {
-            db_query("INSERT INTO parishioners (first_name, last_name, dob, title) VALUES (?, ?, ?, ?)", [$first_name, $last_name, $dob, $new_title]);
+            $inferred_gender = ($new_title === 'Sr.') ? 'Female' : 'Male';
+            db_query(
+                "INSERT INTO parishioners (first_name, last_name, gender, dob, title, current_parish_id, status) VALUES (?, ?, ?, ?, ?, ?, 'Active')",
+                [$first_name, $last_name, $inferred_gender, $dob, $new_title, $parish_id]
+            );
             $person_id = $pdo->lastInsertId();
         } else {
             $person_id = $person['person_id'];
