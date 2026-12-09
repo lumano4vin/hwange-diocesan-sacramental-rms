@@ -9,25 +9,14 @@ require_once __DIR__ . '/../includes/functions.php';
 
 require_login();
 
-$user_role = strtolower($_SESSION['role'] ?? '');
-$is_admin = ($user_role === 'admin' || $user_role === 'chancellor');
-
-$parish_id = (int)($_SESSION['parish_id'] ?? 0);
-if ($is_admin) {
-    if (!empty($_GET['parish_id'])) {
-        $parish_id = (int)$_GET['parish_id'];
-    } elseif ($parish_id <= 0) {
-        $first_parish = db_fetch("SELECT parish_id FROM parishes ORDER BY parish_name ASC LIMIT 1");
-        $parish_id = (int)($first_parish['parish_id'] ?? 1);
-    }
-}
-
-if ($parish_id <= 0) {
-    die("You must be assigned to a parish to view the Asset Register.");
-}
-
-$parish = db_fetch("SELECT * FROM parishes WHERE parish_id = ?", [$parish_id]);
-$all_parishes = $is_admin ? db_fetchAll("SELECT parish_id, parish_name FROM parishes ORDER BY parish_name ASC") : [];
+$ctx = resolve_parish_context(false);
+$parish_id = $ctx['parish_id'];
+$parish = $ctx['parish'];
+$all_parishes = $ctx['all_parishes'];
+$can_switch_parish = $ctx['can_switch_parish'];
+$can_modify = $ctx['can_modify'];
+$is_unassigned_fallback = $ctx['is_unassigned_fallback'];
+$parish_name = $parish['parish_name'] ?? 'Diocese of Hwange';
 
 $filter_category = trim($_GET['category'] ?? 'all');
 $filter_status = trim($_GET['status'] ?? 'all');
@@ -77,7 +66,7 @@ $total_value_usd = (float)(db_fetch("SELECT SUM(estimated_value * quantity) as s
 $sacred_items_count = (int)(db_fetch("SELECT COUNT(*) as c FROM parish_assets WHERE parish_id = ? AND is_sacred = 1", [$parish_id])['c'] ?? 0);
 $infrastructure_count = (int)(db_fetch("SELECT COUNT(*) as c FROM parish_assets WHERE parish_id = ? AND category IN ('Power & Solar Utilities', 'Vehicles & Machinery')", [$parish_id])['c'] ?? 0);
 
-$header_title = h($parish['parish_name']) . " — Asset Register";
+$header_title = h($parish_name) . " — Asset Register";
 $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
 ?>
 <!DOCTYPE html>
@@ -85,7 +74,7 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo h($parish['parish_name']); ?> - Asset Register - Hwange RMS</title>
+    <title><?php echo h($parish_name); ?> - Asset Register - Hwange RMS</title>
     <link rel="stylesheet" href="../assets/css/style.css?v=1.6">
     <link rel="stylesheet" href="../assets/css/responsive.css?v=1.1">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
@@ -237,7 +226,7 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 10px;" class="no-print">
-                        <?php if ($is_admin && !empty($all_parishes)): ?>
+                        <?php if ($can_switch_parish && !empty($all_parishes)): ?>
                             <form method="GET" style="display: flex; align-items: center; gap: 6px;">
                                 <select name="parish_id" class="input-field" onchange="this.form.submit()" style="padding: 6px 12px; font-size: 0.82rem; font-weight: 700;">
                                     <?php foreach ($all_parishes as $p_item): ?>
@@ -253,11 +242,20 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
                             <ion-icon name="print-outline"></ion-icon> Print Inventory
                         </button>
 
-                        <button onclick="openAssetModal()" class="btn btn-primary" style="font-weight: 700; font-size: 0.85rem; padding: 0.6rem 1.25rem;">
-                            <ion-icon name="add-circle-outline"></ion-icon> + Add Asset
-                        </button>
+                        <?php if ($can_modify): ?>
+                            <button onclick="openAssetModal()" class="btn btn-primary" style="font-weight: 700; font-size: 0.85rem; padding: 0.6rem 1.25rem;">
+                                <ion-icon name="add-circle-outline"></ion-icon> + Add Asset
+                            </button>
+                        <?php endif; ?>
                     </div>
                 </div>
+
+                <?php if ($is_unassigned_fallback): ?>
+                    <div class="no-print" style="background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); color: #bae6fd; padding: 0.85rem 1.15rem; border-radius: 12px; margin-bottom: 1.25rem; font-size: 0.82rem; display: flex; align-items: center; gap: 10px;">
+                        <ion-icon name="information-circle-outline" style="font-size: 1.25rem; flex-shrink: 0; color: #38bdf8;"></ion-icon>
+                        <span>Your account is not yet assigned to a specific parish. You are browsing the Temporal Goods &amp; Asset Register in <strong>read-only mode</strong> — select any parish above, or contact the Diocesan Chancery to be assigned to your mission.</span>
+                    </div>
+                <?php endif; ?>
 
                 <!-- KPI Cards -->
                 <div class="stats-grid-4">
@@ -286,7 +284,7 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
                 <!-- Filters & Search Bar -->
                 <div class="filter-panel no-print">
                     <form method="GET" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; width: 100%;">
-                        <?php if ($is_admin): ?>
+                        <?php if ($can_switch_parish): ?>
                             <input type="hidden" name="parish_id" value="<?php echo $parish_id; ?>">
                         <?php endif; ?>
 
@@ -328,7 +326,7 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
                         <div>
                             <button type="submit" class="btn btn-secondary" style="padding: 7px 14px; font-size: 0.82rem;">Filter</button>
                             <?php if ($filter_category !== 'all' || $filter_status !== 'all' || $filter_sacred !== 'all' || !empty($search_q)): ?>
-                                <a href="assets.php<?php echo $is_admin ? '?parish_id=' . $parish_id : ''; ?>" class="btn btn-secondary" style="padding: 7px 12px; font-size: 0.78rem; color: var(--text-muted);">Reset</a>
+                                <a href="assets.php<?php echo $can_switch_parish ? '?parish_id=' . $parish_id : ''; ?>" class="btn btn-secondary" style="padding: 7px 12px; font-size: 0.78rem; color: var(--text-muted);">Reset</a>
                             <?php endif; ?>
                         </div>
                     </form>
@@ -340,7 +338,7 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
                         <div>
                             <h3 style="font-family: 'Outfit'; color: white; margin: 0; font-size: 1.15rem;">Asset Inventory List</h3>
                             <p style="font-size: 0.72rem; color: var(--text-muted); margin: 2px 0 0 0;">
-                                Showing <?php echo count($assets); ?> items for <?php echo h($parish['parish_name']); ?>.
+                                Showing <?php echo count($assets); ?> items for <?php echo h($parish_name); ?>.
                             </p>
                         </div>
                     </div>
@@ -352,7 +350,9 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
                             <p style="font-size: 0.8rem; max-width: 450px; margin: 0 auto 1.5rem auto;">
                                 Maintain institutional memory and canonical accountability by logging church land, sacred vessels, vehicles, solar systems, and mission equipment.
                             </p>
-                            <button onclick="openAssetModal()" class="btn btn-primary" style="font-weight: 700;">+ Record First Asset</button>
+                            <?php if ($can_modify): ?>
+                                <button onclick="openAssetModal()" class="btn btn-primary" style="font-weight: 700;">+ Record First Asset</button>
+                            <?php endif; ?>
                         </div>
                     <?php else: ?>
                         <div style="overflow-x: auto;">
@@ -367,7 +367,7 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
                                         <th>Condition</th>
                                         <th>Est. Value</th>
                                         <th>Photo</th>
-                                        <th class="no-print">Actions</th>
+                                        <?php if ($can_modify): ?><th class="no-print">Actions</th><?php endif; ?>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -424,6 +424,7 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
                                                     <span style="color: var(--text-muted); font-size: 0.7rem;">None</span>
                                                 <?php endif; ?>
                                             </td>
+                                            <?php if ($can_modify): ?>
                                             <td class="no-print" style="white-space: nowrap;">
                                                 <div style="display: inline-flex; gap: 6px;">
                                                     <button onclick='editAsset(<?php echo json_encode($a); ?>)' class="btn btn-secondary" style="padding: 4px 8px; font-size: 0.7rem;" title="Edit Asset">
@@ -438,6 +439,7 @@ $header_subtitle = "Canonical Inventory of Temporal Goods (Canon 1283 §2)";
                                                     </form>
                                                 </div>
                                             </td>
+                                            <?php endif; ?>
                                         </tr>
                                     <?php endforeach; ?>
                                 </tbody>

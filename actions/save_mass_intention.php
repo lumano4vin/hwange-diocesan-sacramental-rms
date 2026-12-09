@@ -8,6 +8,11 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/functions.php';
 
 require_login();
+if (!can_edit()) {
+    set_flash("Your account has read-only access and cannot modify Mass intentions.", "error");
+    redirect("dashboard/mass_intentions.php");
+    exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $intention_id = isset($_POST['intention_id']) ? (int)$_POST['intention_id'] : 0;

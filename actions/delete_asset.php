@@ -8,6 +8,11 @@ require_once __DIR__ . '/../includes/db.php';
 require_once __DIR__ . '/../includes/functions.php';
 
 require_login();
+if (!can_edit()) {
+    set_flash("Your account has read-only access and cannot delete parish assets.", "error");
+    redirect("dashboard/assets.php");
+    exit;
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $asset_id = isset($_POST['asset_id']) ? (int)$_POST['asset_id'] : 0;

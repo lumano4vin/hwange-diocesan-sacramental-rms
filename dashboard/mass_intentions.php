@@ -9,25 +9,14 @@ require_once __DIR__ . '/../includes/functions.php';
 
 require_login();
 
-$user_role = strtolower($_SESSION['role'] ?? '');
-$is_admin = ($user_role === 'admin' || $user_role === 'chancellor');
-
-$parish_id = (int)($_SESSION['parish_id'] ?? 0);
-if ($is_admin) {
-    if (!empty($_GET['parish_id'])) {
-        $parish_id = (int)$_GET['parish_id'];
-    } elseif ($parish_id <= 0) {
-        $first_parish = db_fetch("SELECT parish_id FROM parishes ORDER BY parish_name ASC LIMIT 1");
-        $parish_id = (int)($first_parish['parish_id'] ?? 1);
-    }
-}
-
-if ($parish_id <= 0) {
-    die("You must be assigned to a parish to view the Mass Intentions Register.");
-}
-
-$parish = db_fetch("SELECT * FROM parishes WHERE parish_id = ?", [$parish_id]);
-$all_parishes = $is_admin ? db_fetchAll("SELECT parish_id, parish_name FROM parishes ORDER BY parish_name ASC") : [];
+$ctx = resolve_parish_context(false);
+$parish_id = $ctx['parish_id'];
+$parish = $ctx['parish'];
+$all_parishes = $ctx['all_parishes'];
+$can_switch_parish = $ctx['can_switch_parish'];
+$can_modify = $ctx['can_modify'];
+$is_unassigned_fallback = $ctx['is_unassigned_fallback'];
+$parish_name = $parish['parish_name'] ?? 'Diocese of Hwange';
 $parish_priests = db_fetchAll("SELECT user_id, full_name FROM users WHERE role IN ('priest', 'deacon', 'admin', 'chancellor') ORDER BY full_name ASC");
 
 $filter_status = trim($_GET['status'] ?? 'all');
@@ -212,7 +201,7 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 10px;" class="no-print">
-                        <?php if ($is_admin && !empty($all_parishes)): ?>
+                        <?php if ($can_switch_parish && !empty($all_parishes)): ?>
                             <form method="GET" style="display: flex; align-items: center; gap: 6px;">
                                 <select name="parish_id" class="input-field" onchange="this.form.submit()" style="padding: 6px 12px; font-size: 0.82rem; font-weight: 700;">
                                     <?php foreach ($all_parishes as $p_item): ?>
@@ -228,9 +217,11 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
                             <ion-icon name="print-outline"></ion-icon> Print Sacristy Schedule
                         </button>
 
-                        <button onclick="openIntentionModal()" class="btn btn-primary" style="font-weight: 700; font-size: 0.85rem; padding: 0.6rem 1.25rem;">
-                            <ion-icon name="add-circle-outline"></ion-icon> + Book Intention
-                        </button>
+                        <?php if ($can_modify): ?>
+                            <button onclick="openIntentionModal()" class="btn btn-primary" style="font-weight: 700; font-size: 0.85rem; padding: 0.6rem 1.25rem;">
+                                <ion-icon name="add-circle-outline"></ion-icon> + Book Intention
+                            </button>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -261,7 +252,7 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
                 <!-- Filter Bar -->
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 10px;" class="no-print">
                     <form method="GET" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
-                        <?php if ($is_admin): ?>
+                        <?php if ($can_switch_parish): ?>
                             <input type="hidden" name="parish_id" value="<?php echo $parish_id; ?>">
                         <?php endif; ?>
 
@@ -285,7 +276,7 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
 
                         <button type="submit" class="btn btn-secondary" style="padding: 7px 12px; font-size: 0.82rem;">Filter</button>
                         <?php if ($filter_status !== 'all' || $filter_type !== 'all' || !empty($search_q)): ?>
-                            <a href="mass_intentions.php<?php echo $is_admin ? '?parish_id=' . $parish_id : ''; ?>" class="btn btn-secondary" style="padding: 7px 10px; font-size: 0.78rem; color: var(--text-muted);">Reset</a>
+                            <a href="mass_intentions.php<?php echo $can_switch_parish ? '?parish_id=' . $parish_id : ''; ?>" class="btn btn-secondary" style="padding: 7px 10px; font-size: 0.78rem; color: var(--text-muted);">Reset</a>
                         <?php endif; ?>
                     </form>
                 </div>
@@ -383,6 +374,9 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
                                                         </form>
                                                     <?php endif; ?>
 
+                                                    <a href="print_receipt.php?source=intention&id=<?php echo (int)$m['intention_id']; ?>" target="_blank" class="btn btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; color: #38bdf8;" title="Print Stipend Receipt">
+                                                        <ion-icon name="print-outline"></ion-icon>
+                                                    </a>
                                                     <button onclick='editIntention(<?php echo json_encode($m); ?>)' class="btn btn-secondary" style="padding: 4px 8px; font-size: 0.7rem;" title="Edit Intention">
                                                         <ion-icon name="create-outline"></ion-icon>
                                                     </button>

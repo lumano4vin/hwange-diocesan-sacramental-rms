@@ -11,8 +11,8 @@ $current_page = basename($_SERVER['PHP_SELF']);
 handle_session_timeout();
 
 $base = get_base_url();
-$is_admin = (($_SESSION['role'] ?? '') === 'admin');
-$is_bookkeeper = (strtolower($_SESSION['role'] ?? '') === 'bookkeeper');
+$sidebar_is_admin = (strtolower($_SESSION['role'] ?? '') === 'admin');
+$sidebar_is_bookkeeper = (strtolower($_SESSION['role'] ?? '') === 'bookkeeper');
 ?>
 <?php
 require_once 'version.php';
@@ -62,7 +62,7 @@ require_once 'version.php';
                     <span>Outstations & Mass Centres</span>
                 </a>
             </li>
-            <?php if ($is_admin): ?>
+            <?php if ($sidebar_is_admin): ?>
             <li class="<?php echo ($current_page == 'clergy_management.php') ? 'active' : ''; ?>">
                 <a href="<?php echo $base; ?>admin/clergy_management.php">
                     <ion-icon name="ribbon-outline" style="color: var(--accent);"></ion-icon>
@@ -70,7 +70,7 @@ require_once 'version.php';
                 </a>
             </li>
             <?php endif; ?>
-            <?php if (!$is_bookkeeper): ?>
+            <?php if (!$sidebar_is_bookkeeper): ?>
             <li class="<?php echo ($current_page == 'parishioners.php' || $current_page == 'add_parishioner.php' || $current_page == 'edit_parishioner.php') ? 'active' : ''; ?>">
                 <a href="<?php echo $base; ?>parishioners.php">
                     <ion-icon name="people-outline"></ion-icon>
@@ -174,12 +174,12 @@ require_once 'version.php';
             <?php
             // Communication Hub Badge
             $comm_badge = 0;
-            if ($is_admin) {
+            if ($sidebar_is_admin) {
                 $comm_badge = db_fetch("SELECT COUNT(*) as count FROM communications WHERE status = 'Pending'")['count'] ?? 0;
             } else {
                 $comm_badge = db_fetch("SELECT COUNT(*) as count FROM communications WHERE (parish_id = ? AND admin_response IS NOT NULL AND is_read = 0) OR (recipient_parish_id = ? AND is_read = 0)", [$_SESSION['parish_id'], $_SESSION['parish_id']])['count'] ?? 0;
             }
-            $comm_link = $is_admin ? $base . "admin/communications.php" : $base . "communication_hub.php";
+            $comm_link = $sidebar_is_admin ? $base . "admin/communications.php" : $base . "communication_hub.php";
             ?>
             <li class="<?php echo ($current_page == 'communications.php' || $current_page == 'communication_hub.php') ? 'active' : ''; ?>">
                 <a href="<?php echo $comm_link; ?>" style="position: relative;">

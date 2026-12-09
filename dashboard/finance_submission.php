@@ -10,19 +10,21 @@ require_once __DIR__ . '/../includes/diocesan_financial_categories.php';
 
 require_login();
 
-$parish_id = $_SESSION['parish_id'] ?? null;
-if (is_admin() && !empty($_GET['parish_id'])) {
-    $parish_id = (int)$_GET['parish_id'];
-}
-if (!$parish_id) {
-    if (is_admin()) {
-        redirect("../admin/finance_overview.php");
-        exit;
-    }
-    die("You must be assigned to a parish to submit financial reports.");
+$ctx = resolve_parish_context(true);
+$parish_id = $ctx['parish_id'];
+$parish = $ctx['parish'];
+$can_switch_parish = $ctx['can_switch_parish'];
+$can_modify = $ctx['can_modify'];
+
+if (is_admin() && empty($_GET['parish_id']) && empty($_SESSION['parish_id'])) {
+    redirect("../admin/finance_overview.php");
+    exit;
 }
 
-$parish = db_fetch("SELECT * FROM parishes WHERE parish_id = ?", [$parish_id]);
+if (!$parish_id) {
+    redirect("index.php?error=no_parish_assigned");
+    exit;
+}
 $selected_year = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
 $selected_month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('m');
 
@@ -114,6 +116,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $sacramental_offerings = $income_values[14] ?? 0.0; // Repository / Sacramental goods
     $other_income = $total_income - ($tithe_val + $sunday_collection_val);
 
+    // Check if report already exists for this month (also load existing remittance proof if any)
+    $existing = db_fetch("SELECT submission_id, status, financial_details FROM parish_financial_submissions WHERE parish_id = ? AND fiscal_year = ? AND fiscal_month = ?", [
+        $parish_id, $fiscal_year, $fiscal_month
+    ]);
+    $existing_details = !empty($existing['financial_details']) ? (json_decode($existing['financial_details'], true) ?: []) : [];
+
+    // Chancery Remittance Proof & Levy Payment Tracking
+    $remittance_proof_path = $existing_details['remittance_proof_path'] ?? '';
+    if (!empty($_FILES['remittance_proof']['name']) && ($_FILES['remittance_proof']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_OK) {
+        $ext = strtolower(pathinfo($_FILES['remittance_proof']['name'], PATHINFO_EXTENSION));
+        if (in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)) {
+            $upload_dir = dirname(__DIR__) . '/uploads/remittance_proofs';
+            if (!is_dir($upload_dir)) {
+                @mkdir($upload_dir, 0755, true);
+            }
+            if (is_dir($upload_dir) && is_writable($upload_dir)) {
+                $fname = 'remit_p' . $parish_id . '_' . $fiscal_year . '_' . str_pad((string)$fiscal_month, 2, '0', STR_PAD_LEFT) . '_' . time() . '.' . $ext;
+                if (@move_uploaded_file($_FILES['remittance_proof']['tmp_name'], $upload_dir . '/' . $fname)) {
+                    $remittance_proof_path = 'uploads/remittance_proofs/' . $fname;
+                }
+            }
+        }
+    }
+
+    $remittance_reference = trim($_POST['remittance_reference'] ?? '');
+    $remittance_method = trim($_POST['remittance_method'] ?? '');
+    $levy_paid_amount = isset($_POST['levy_paid_amount']) && $_POST['levy_paid_amount'] !== '' ? max(0, (float)$_POST['levy_paid_amount']) : 0.0;
+    $levy_paid_date = trim($_POST['levy_paid_date'] ?? '');
+    $levy_reconciled = is_admin()
+        ? (!empty($_POST['levy_reconciled']) ? 1 : 0)
+        : (int)($existing_details['levy_reconciled'] ?? 0);
+
     $financial_details_json = json_encode([
         'income' => $income_values,
         'expenditure' => $expenditure_values,
@@ -126,12 +160,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         'cash_in_bank' => $cash_in_bank,
         'savings' => $savings,
         'investments' => $investments,
+        'remittance_reference' => $remittance_reference,
+        'remittance_method' => $remittance_method,
+        'levy_paid_amount' => $levy_paid_amount,
+        'levy_paid_date' => $levy_paid_date,
+        'remittance_proof_path' => $remittance_proof_path,
+        'levy_reconciled' => $levy_reconciled,
         'notes' => trim($_POST['report_notes'] ?? '')
-    ]);
-
-    // Check if report already exists for this month
-    $existing = db_fetch("SELECT submission_id, status FROM parish_financial_submissions WHERE parish_id = ? AND fiscal_year = ? AND fiscal_month = ?", [
-        $parish_id, $fiscal_year, $fiscal_month
     ]);
 
     if ($existing) {
@@ -197,19 +232,43 @@ $saved_custom_inc = $current_details['custom_income'] ?? [];
 $saved_custom_exp = $current_details['custom_expenditure'] ?? [];
 $is_verified_locked = ($current_sub && ($current_sub['status'] ?? '') === 'Verified' && !is_admin());
 
-// Auto-lookup previous month's closing balance to pre-fill opening balance if new
+// Auto-carry most recent prior month's closing balance & asset positions if this month is new
+$selected_currency = trim($_GET['currency'] ?? ($current_sub['currency'] ?? 'USD'));
+if (!in_array($selected_currency, ['USD', 'ZiG', 'ZAR'], true)) {
+    $selected_currency = 'USD';
+}
+
 $default_opening = 0.0;
+$carried_from_label = '';
+$default_cash_hand = 0.0;
+$default_cash_bank = 0.0;
+$default_savings = 0.0;
+$default_investments = 0.0;
+
 if (!$current_sub) {
-    $prev_month = ($selected_month == 1) ? 12 : $selected_month - 1;
-    $prev_year = ($selected_month == 1) ? $selected_year - 1 : $selected_year;
-    $prev_sub = db_fetch("SELECT closing_balance FROM parish_financial_submissions WHERE parish_id = ? AND fiscal_year = ? AND fiscal_month = ?", [
-        $parish_id, $prev_year, $prev_month
-    ]);
+    $prev_sub = db_fetch("
+        SELECT fiscal_year, fiscal_month, closing_balance, cash_at_hand, cash_in_bank, savings, investments
+        FROM parish_financial_submissions
+        WHERE parish_id = ?
+          AND (fiscal_year < ? OR (fiscal_year = ? AND fiscal_month < ?))
+          AND COALESCE(NULLIF(currency, ''), 'USD') = ?
+        ORDER BY fiscal_year DESC, fiscal_month DESC
+        LIMIT 1
+    ", [$parish_id, $selected_year, $selected_year, $selected_month, $selected_currency]);
     if ($prev_sub) {
         $default_opening = (float)$prev_sub['closing_balance'];
+        $default_cash_hand = (float)($prev_sub['cash_at_hand'] ?? 0);
+        $default_cash_bank = (float)($prev_sub['cash_in_bank'] ?? 0);
+        $default_savings = (float)($prev_sub['savings'] ?? 0);
+        $default_investments = (float)($prev_sub['investments'] ?? 0);
+        $carried_from_label = date('F Y', mktime(0, 0, 0, (int)$prev_sub['fiscal_month'], 1, (int)$prev_sub['fiscal_year']));
     }
 } else {
     $default_opening = (float)$current_sub['opening_balance'];
+    $default_cash_hand = (float)($current_details['cash_at_hand'] ?? $current_sub['cash_at_hand'] ?? 0);
+    $default_cash_bank = (float)($current_details['cash_in_bank'] ?? $current_sub['cash_in_bank'] ?? 0);
+    $default_savings = (float)($current_details['savings'] ?? $current_sub['savings'] ?? 0);
+    $default_investments = (float)($current_details['investments'] ?? $current_sub['investments'] ?? 0);
 }
 
 // Fetch all filed submissions for history table
@@ -519,7 +578,7 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                         </div>
                     <?php endif; ?>
 
-                    <form method="POST" id="cashbook-form">
+                    <form method="POST" id="cashbook-form" enctype="multipart/form-data">
                         <input type="hidden" name="fiscal_year" value="<?php echo $selected_year; ?>">
                         <input type="hidden" name="fiscal_month" value="<?php echo $selected_month; ?>">
 
@@ -541,10 +600,10 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
 
                             <div style="display: flex; align-items: center; gap: 10px;">
                                 <label style="font-size: 0.75rem; color: var(--text-muted); font-weight: 700;">CURRENCY:</label>
-                                <select name="currency" class="input-field" style="padding: 4px 8px; font-size: 0.8rem; width: auto;" <?php echo $is_verified_locked ? 'disabled' : ''; ?>>
-                                    <option value="USD" <?php echo ($current_sub['currency'] ?? 'USD') == 'USD' ? 'selected' : ''; ?>>USD ($)</option>
-                                    <option value="ZiG" <?php echo ($current_sub['currency'] ?? '') == 'ZiG' ? 'selected' : ''; ?>>ZiG</option>
-                                    <option value="ZAR" <?php echo ($current_sub['currency'] ?? '') == 'ZAR' ? 'selected' : ''; ?>>ZAR (R)</option>
+                                <select name="currency" id="select-currency" class="input-field" style="padding: 4px 8px; font-size: 0.8rem; width: auto;" onchange="updateCurrencyLabels()" <?php echo $is_verified_locked ? 'disabled' : ''; ?>>
+                                    <option value="USD" <?php echo $selected_currency == 'USD' ? 'selected' : ''; ?>>USD ($)</option>
+                                    <option value="ZiG" <?php echo $selected_currency == 'ZiG' ? 'selected' : ''; ?>>ZiG</option>
+                                    <option value="ZAR" <?php echo $selected_currency == 'ZAR' ? 'selected' : ''; ?>>ZAR (R)</option>
                                 </select>
                                 <?php if ($current_sub): ?>
                                     <?php $is_v = ($current_sub['status'] === 'Verified'); ?>
@@ -566,7 +625,7 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                                         <ion-icon name="arrow-down-circle-outline" style="color: var(--accent); font-size: 1.2rem;"></ion-icon>
                                         <h3 style="font-family: 'Outfit'; color: var(--accent); margin: 0; font-size: 1.05rem;">INCOME</h3>
                                     </div>
-                                    <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">AMOUNTS IN USD</span>
+                                    <span id="income-cur-label" style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">AMOUNTS IN <?php echo h($selected_currency); ?></span>
                                 </div>
 
                                 <?php foreach ($income_cats as $num => $cat): ?>
@@ -647,7 +706,7 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                                         <ion-icon name="arrow-up-circle-outline" style="color: #ef4444; font-size: 1.2rem;"></ion-icon>
                                         <h3 style="font-family: 'Outfit'; color: #f87171; margin: 0; font-size: 1.05rem;">EXPENDITURE</h3>
                                     </div>
-                                    <span style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">AMOUNT/USD</span>
+                                    <span id="exp-cur-label" style="font-size: 0.7rem; color: var(--text-muted); font-weight: 700;">AMOUNT / <?php echo h($selected_currency); ?></span>
                                 </div>
 
                                 <?php foreach ($expenditure_cats as $num => $cat): ?>
@@ -783,7 +842,14 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                                     <span id="rec-operating-surplus" style="font-weight: 700; color: #38bdf8;">$0.00</span>
                                 </div>
                                 <div class="reconcile-row">
-                                    <span style="color: var(--text-muted);">Add Opening Balance:</span>
+                                    <span style="color: var(--text-muted);">
+                                        Add Opening Balance:
+                                        <?php if (!empty($carried_from_label)): ?>
+                                            <span style="display: inline-block; margin-left: 6px; font-size: 0.65rem; padding: 2px 7px; border-radius: 6px; background: rgba(16, 185, 129, 0.14); color: #34d399; font-weight: 700;">
+                                                Auto-carried from <?php echo h($carried_from_label); ?>
+                                            </span>
+                                        <?php endif; ?>
+                                    </span>
                                     <div style="width: 120px;">
                                         <input type="number" step="0.01" name="opening_balance" id="input-opening-bal" 
                                                class="input-num" value="<?php echo number_format($default_opening, 2, '.', ''); ?>">
@@ -812,7 +878,7 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                                     <div style="width: 120px;">
                                         <input type="number" step="0.01" name="cash_at_hand" id="pos-cash-hand" 
                                                class="input-num calc-position" 
-                                               value="<?php echo number_format($current_details['cash_at_hand'] ?? $current_sub['cash_at_hand'] ?? 0, 2, '.', ''); ?>">
+                                               value="<?php echo number_format($default_cash_hand, 2, '.', ''); ?>">
                                     </div>
                                 </div>
                                 <div class="reconcile-row">
@@ -820,7 +886,7 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                                     <div style="width: 120px;">
                                         <input type="number" step="0.01" name="cash_in_bank" id="pos-cash-bank" 
                                                class="input-num calc-position" 
-                                               value="<?php echo number_format($current_details['cash_in_bank'] ?? $current_sub['cash_in_bank'] ?? 0, 2, '.', ''); ?>">
+                                               value="<?php echo number_format($default_cash_bank, 2, '.', ''); ?>">
                                     </div>
                                 </div>
                                 <div class="reconcile-row">
@@ -828,7 +894,7 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                                     <div style="width: 120px;">
                                         <input type="number" step="0.01" name="savings" id="pos-savings" 
                                                class="input-num calc-position" 
-                                               value="<?php echo number_format($current_details['savings'] ?? $current_sub['savings'] ?? 0, 2, '.', ''); ?>">
+                                               value="<?php echo number_format($default_savings, 2, '.', ''); ?>">
                                     </div>
                                 </div>
                                 <div class="reconcile-row">
@@ -836,7 +902,7 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                                     <div style="width: 120px;">
                                         <input type="number" step="0.01" name="investments" id="pos-investments" 
                                                class="input-num calc-position" 
-                                               value="<?php echo number_format($current_details['investments'] ?? $current_sub['investments'] ?? 0, 2, '.', ''); ?>">
+                                               value="<?php echo number_format($default_investments, 2, '.', ''); ?>">
                                     </div>
                                 </div>
                                 <div class="reconcile-row reconcile-total">
@@ -845,6 +911,77 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                                 </div>
                             </div>
 
+                        </div>
+
+                        <!-- Chancery Remittance Proof & Levy Payment Tracking -->
+                        <?php
+                            $remit_ref    = $current_details['remittance_reference'] ?? '';
+                            $remit_method = $current_details['remittance_method'] ?? '';
+                            $remit_amt    = (float)($current_details['levy_paid_amount'] ?? 0);
+                            $remit_date   = $current_details['levy_paid_date'] ?? '';
+                            $remit_proof  = $current_details['remittance_proof_path'] ?? '';
+                            $remit_recon  = !empty($current_details['levy_reconciled']);
+                        ?>
+                        <div style="margin-top: 1.5rem; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(56, 189, 248, 0.22); border-radius: 14px; padding: 1.25rem 1.5rem;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 1rem;">
+                                <h4 style="font-family: 'Outfit'; color: #38bdf8; margin: 0; font-size: 0.98rem; display: flex; align-items: center; gap: 8px;">
+                                    <ion-icon name="receipt-outline"></ion-icon>
+                                    <span>Chancery Levy &amp; Special Collections Remittance Proof</span>
+                                </h4>
+                                <?php if ($remit_recon): ?>
+                                    <span style="font-size: 0.72rem; padding: 3px 10px; border-radius: 999px; background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); font-weight: 800;">
+                                        ✓ Remitted &amp; Reconciled by Chancery
+                                    </span>
+                                <?php elseif (!empty($remit_ref) || $remit_amt > 0): ?>
+                                    <span style="font-size: 0.72rem; padding: 3px 10px; border-radius: 999px; background: rgba(251, 191, 36, 0.16); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.35); font-weight: 800;">
+                                        Remittance Proof Submitted (Pending Bursar Check)
+                                    </span>
+                                <?php else: ?>
+                                    <span style="font-size: 0.72rem; padding: 3px 10px; border-radius: 999px; background: rgba(148, 163, 184, 0.12); color: #94a3b8; font-weight: 700;">
+                                        Awaiting Remittance Proof
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+
+                            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.85rem;">
+                                <div>
+                                    <label style="display: block; font-size: 0.7rem; color: var(--text-muted); font-weight: 700; margin-bottom: 4px;">PAYMENT METHOD</label>
+                                    <select name="remittance_method" class="input-field" style="width: 100%; font-size: 0.82rem;" <?php echo $is_verified_locked ? 'disabled' : ''; ?>>
+                                        <option value="">Select method...</option>
+                                        <option value="Bank Deposit / Transfer" <?php echo $remit_method === 'Bank Deposit / Transfer' ? 'selected' : ''; ?>>Bank Deposit / Transfer</option>
+                                        <option value="EcoCash / Mobile" <?php echo $remit_method === 'EcoCash / Mobile' ? 'selected' : ''; ?>>EcoCash / Mobile</option>
+                                        <option value="Cash at Chancery" <?php echo $remit_method === 'Cash at Chancery' ? 'selected' : ''; ?>>Cash at Chancery</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label style="display: block; font-size: 0.7rem; color: var(--text-muted); font-weight: 700; margin-bottom: 4px;">DEPOSIT SLIP / ECOCASH REF #</label>
+                                    <input type="text" name="remittance_reference" class="input-field" style="width: 100%; font-size: 0.82rem;" value="<?php echo h($remit_ref); ?>" placeholder="e.g. CBZ-88241 or MP261209..." <?php echo $is_verified_locked ? 'disabled' : ''; ?>>
+                                </div>
+                                <div>
+                                    <label style="display: block; font-size: 0.7rem; color: var(--text-muted); font-weight: 700; margin-bottom: 4px;">AMOUNT REMITTED</label>
+                                    <input type="number" step="0.01" name="levy_paid_amount" class="input-field" style="width: 100%; font-size: 0.82rem;" value="<?php echo $remit_amt > 0 ? number_format($remit_amt, 2, '.', '') : ''; ?>" placeholder="0.00" <?php echo $is_verified_locked ? 'disabled' : ''; ?>>
+                                </div>
+                                <div>
+                                    <label style="display: block; font-size: 0.7rem; color: var(--text-muted); font-weight: 700; margin-bottom: 4px;">DATE REMITTED</label>
+                                    <input type="date" name="levy_paid_date" class="input-field" style="width: 100%; font-size: 0.82rem;" value="<?php echo h($remit_date); ?>" <?php echo $is_verified_locked ? 'disabled' : ''; ?>>
+                                </div>
+                                <div>
+                                    <label style="display: block; font-size: 0.7rem; color: var(--text-muted); font-weight: 700; margin-bottom: 4px;">UPLOAD DEPOSIT SLIP (PDF/IMG)</label>
+                                    <input type="file" name="remittance_proof" class="input-field" accept=".pdf,.jpg,.jpeg,.png,.webp" style="width: 100%; font-size: 0.75rem; padding: 5px;" <?php echo $is_verified_locked ? 'disabled' : ''; ?>>
+                                    <?php if (!empty($remit_proof)): ?>
+                                        <a href="../<?php echo h($remit_proof); ?>" target="_blank" style="display: inline-block; margin-top: 4px; font-size: 0.72rem; color: #38bdf8; font-weight: 700;">View Uploaded Proof ↗</a>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+
+                            <?php if (is_admin()): ?>
+                                <div style="margin-top: 0.9rem; padding-top: 0.75rem; border-top: 1px dashed rgba(255,255,255,0.08); display: flex; align-items: center; gap: 8px;">
+                                    <input type="checkbox" id="levy_reconciled" name="levy_reconciled" value="1" <?php echo $remit_recon ? 'checked' : ''; ?> style="width: 16px; height: 16px; accent-color: #10b981;">
+                                    <label for="levy_reconciled" style="font-size: 0.78rem; color: #34d399; font-weight: 700; cursor: pointer;">
+                                        Chancery Bursar Confirmation: Mark 10% Levy &amp; Special Collections as Remitted &amp; Reconciled
+                                    </label>
+                                </div>
+                            <?php endif; ?>
                         </div>
 
                         <!-- Action Buttons -->
@@ -1085,16 +1222,27 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
             }
         }
 
+        function updateCurrencyLabels() {
+            const sel = document.getElementById('select-currency');
+            const cur = sel ? sel.value : 'USD';
+            const incLbl = document.getElementById('income-cur-label');
+            const expLbl = document.getElementById('exp-cur-label');
+            if (incLbl) incLbl.textContent = 'AMOUNTS IN ' + cur;
+            if (expLbl) expLbl.textContent = 'AMOUNT / ' + cur;
+        }
+
         // Auto Sync from Daily Ledger
         async function autoSyncFromDailyLedger(isAuto = false) {
             const btn = document.getElementById('btn-auto-sync');
+            const curSel = document.getElementById('select-currency');
+            const activeCur = curSel ? curSel.value : 'USD';
             if (btn) {
                 btn.disabled = true;
                 btn.innerHTML = '<ion-icon name="sync-outline" style="animation: spin 1s infinite linear;"></ion-icon> <span>Syncing...</span>';
             }
 
             try {
-                const resp = await fetch(`../actions/get_daily_ledger_summary.php?year=<?php echo $selected_year; ?>&month=<?php echo $selected_month; ?>&parish_id=<?php echo $parish_id; ?>`);
+                const resp = await fetch(`../actions/get_daily_ledger_summary.php?year=<?php echo $selected_year; ?>&month=<?php echo $selected_month; ?>&parish_id=<?php echo $parish_id; ?>&currency=${encodeURIComponent(activeCur)}`);
                 const json = await resp.json();
 
                 if (!json.success) {

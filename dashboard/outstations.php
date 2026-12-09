@@ -9,25 +9,14 @@ require_once __DIR__ . '/../includes/functions.php';
 
 require_login();
 
-$user_role = strtolower($_SESSION['role'] ?? '');
-$is_admin = ($user_role === 'admin' || $user_role === 'chancellor');
-
-$parish_id = (int)($_SESSION['parish_id'] ?? 0);
-if ($is_admin) {
-    if (!empty($_GET['parish_id'])) {
-        $parish_id = (int)$_GET['parish_id'];
-    } elseif ($parish_id <= 0) {
-        $first_parish = db_fetch("SELECT parish_id FROM parishes ORDER BY parish_name ASC LIMIT 1");
-        $parish_id = (int)($first_parish['parish_id'] ?? 1);
-    }
-}
-
-if ($parish_id <= 0) {
-    die("You must be assigned to a parish to view Outstations.");
-}
-
-$parish = db_fetch("SELECT * FROM parishes WHERE parish_id = ?", [$parish_id]);
-$all_parishes = $is_admin ? db_fetchAll("SELECT parish_id, parish_name FROM parishes ORDER BY parish_name ASC") : [];
+$ctx = resolve_parish_context(false);
+$parish_id = $ctx['parish_id'];
+$parish = $ctx['parish'];
+$all_parishes = $ctx['all_parishes'];
+$can_switch_parish = $ctx['can_switch_parish'];
+$can_modify = $ctx['can_modify'];
+$is_unassigned_fallback = $ctx['is_unassigned_fallback'];
+$parish_name = $parish['parish_name'] ?? 'Diocese of Hwange';
 
 $search_q = trim($_GET['q'] ?? '');
 
@@ -55,7 +44,7 @@ $total_families = (int)(db_fetch("SELECT SUM(active_families_count) as s FROM pa
 $church_buildings = (int)(db_fetch("SELECT COUNT(*) as c FROM parish_outstations WHERE parish_id = ? AND has_church_building = 1", [$parish_id])['c'] ?? 0);
 $avg_distance = (float)(db_fetch("SELECT AVG(distance_km) as a FROM parish_outstations WHERE parish_id = ? AND distance_km > 0", [$parish_id])['a'] ?? 0);
 
-$header_title = h($parish['parish_name']) . " — Outstations";
+$header_title = h($parish_name) . " — Outstations";
 $header_subtitle = "Rural Mass Centres & Outreach Stations";
 ?>
 <!DOCTYPE html>
@@ -63,7 +52,7 @@ $header_subtitle = "Rural Mass Centres & Outreach Stations";
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo h($parish['parish_name']); ?> - Outstations - Hwange RMS</title>
+    <title><?php echo h($parish_name); ?> - Outstations - Hwange RMS</title>
     <link rel="stylesheet" href="../assets/css/style.css?v=1.6">
     <link rel="stylesheet" href="../assets/css/responsive.css?v=1.1">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
@@ -182,6 +171,13 @@ $header_subtitle = "Rural Mass Centres & Outreach Stations";
 
             <div class="container-fluid" style="padding: 1.5rem 0;">
                 
+                <?php if ($is_unassigned_fallback): ?>
+                    <div style="background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); color: #bae6fd; padding: 0.85rem 1.15rem; border-radius: 12px; margin-bottom: 1.25rem; font-size: 0.82rem; display: flex; align-items: center; gap: 10px;">
+                        <ion-icon name="information-circle-outline" style="font-size: 1.25rem; flex-shrink: 0; color: #38bdf8;"></ion-icon>
+                        <span>Your account is not yet assigned to a specific parish. You are browsing diocesan outstations in <strong>read-only mode</strong> — select any parish below, or contact the Diocesan Chancery to be assigned to your mission.</span>
+                    </div>
+                <?php endif; ?>
+
                 <!-- Top Actions Bar -->
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.75rem; flex-wrap: wrap; gap: 1rem;">
                     <div>
@@ -190,12 +186,12 @@ $header_subtitle = "Rural Mass Centres & Outreach Stations";
                             <span>Outstations & Mass Centres</span>
                         </h2>
                         <p style="color: var(--text-muted); font-size: 0.8rem; margin: 3px 0 0 0;">
-                            Centres of worship, rural chapels, and outreach communities under <?php echo h($parish['parish_name']); ?>.
+                            Centres of worship, rural chapels, and outreach communities under <?php echo h($parish_name); ?>.
                         </p>
                     </div>
 
                     <div style="display: flex; align-items: center; gap: 10px;">
-                        <?php if ($is_admin && !empty($all_parishes)): ?>
+                        <?php if ($can_switch_parish && !empty($all_parishes)): ?>
                             <form method="GET" style="display: flex; align-items: center; gap: 6px;">
                                 <select name="parish_id" class="input-field" onchange="this.form.submit()" style="padding: 6px 12px; font-size: 0.82rem; font-weight: 700;">
                                     <?php foreach ($all_parishes as $p_item): ?>
@@ -207,9 +203,11 @@ $header_subtitle = "Rural Mass Centres & Outreach Stations";
                             </form>
                         <?php endif; ?>
 
-                        <button onclick="openOutstationModal()" class="btn btn-primary" style="font-weight: 700; font-size: 0.85rem; padding: 0.6rem 1.25rem;">
-                            <ion-icon name="add-circle-outline"></ion-icon> + Add Outstation
-                        </button>
+                        <?php if ($can_modify): ?>
+                            <button onclick="openOutstationModal()" class="btn btn-primary" style="font-weight: 700; font-size: 0.85rem; padding: 0.6rem 1.25rem;">
+                                <ion-icon name="add-circle-outline"></ion-icon> + Add Outstation
+                            </button>
+                        <?php endif; ?>
                     </div>
                 </div>
 
@@ -240,13 +238,13 @@ $header_subtitle = "Rural Mass Centres & Outreach Stations";
                 <!-- Search Filter -->
                 <div style="margin-bottom: 1.5rem;">
                     <form method="GET" style="display: flex; gap: 10px; max-width: 450px;">
-                        <?php if ($is_admin): ?>
+                        <?php if ($can_switch_parish): ?>
                             <input type="hidden" name="parish_id" value="<?php echo $parish_id; ?>">
                         <?php endif; ?>
                         <input type="text" name="q" value="<?php echo h($search_q); ?>" class="input-field" placeholder="Search by name, saint, catechist..." style="padding: 8px 12px; font-size: 0.82rem;">
                         <button type="submit" class="btn btn-secondary" style="padding: 8px 14px; font-size: 0.82rem;">Search</button>
                         <?php if (!empty($search_q)): ?>
-                            <a href="outstations.php<?php echo $is_admin ? '?parish_id=' . $parish_id : ''; ?>" class="btn btn-secondary" style="padding: 8px 12px; font-size: 0.78rem; color: var(--text-muted);">Reset</a>
+                            <a href="outstations.php<?php echo $can_switch_parish ? '?parish_id=' . $parish_id : ''; ?>" class="btn btn-secondary" style="padding: 8px 12px; font-size: 0.78rem; color: var(--text-muted);">Reset</a>
                         <?php endif; ?>
                     </form>
                 </div>
@@ -259,7 +257,9 @@ $header_subtitle = "Rural Mass Centres & Outreach Stations";
                         <p style="font-size: 0.8rem; max-width: 450px; margin: 0 auto 1.5rem auto;">
                             Rural mission stations in Hwange Diocese coordinate pastoral ministry across multiple centres. Register your outstations to manage Mass schedules, catechists, and local Sunday collections.
                         </p>
-                        <button onclick="openOutstationModal()" class="btn btn-primary" style="font-weight: 700;">+ Register First Outstation</button>
+                        <?php if ($can_modify): ?>
+                            <button onclick="openOutstationModal()" class="btn btn-primary" style="font-weight: 700;">+ Register First Outstation</button>
+                        <?php endif; ?>
                     </div>
                 <?php else: ?>
                     <div class="outstation-grid">
@@ -336,6 +336,7 @@ $header_subtitle = "Rural Mass Centres & Outreach Stations";
                                 </div>
 
                                 <!-- Card Footer Actions -->
+                                <?php if ($can_modify): ?>
                                 <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 1rem; border-top: 1px solid rgba(255,255,255,0.05); padding-top: 8px;">
                                     <button onclick='editOutstation(<?php echo json_encode($ost); ?>)' class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.72rem;">
                                         <ion-icon name="create-outline"></ion-icon> Edit
@@ -348,6 +349,7 @@ $header_subtitle = "Rural Mass Centres & Outreach Stations";
                                         </button>
                                     </form>
                                 </div>
+                                <?php endif; ?>
                             </div>
                         <?php endforeach; ?>
                     </div>

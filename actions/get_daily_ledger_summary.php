@@ -14,6 +14,10 @@ header('Content-Type: application/json');
 
 $year = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
 $month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('m');
+$currency = trim($_GET['currency'] ?? 'USD');
+if (!in_array($currency, ['USD', 'ZiG', 'ZAR'], true)) {
+    $currency = 'USD';
+}
 
 $parish_id = (int)($_SESSION['parish_id'] ?? 0);
 if ($_SESSION['role'] === 'admin' || $_SESSION['role'] === 'chancellor') {
@@ -28,11 +32,12 @@ if ($parish_id <= 0) {
 }
 
 try {
-    $sync_data = sync_daily_ledger_to_monthly_return($parish_id, $year, $month);
+    $sync_data = sync_daily_ledger_to_monthly_return($parish_id, $year, $month, $currency);
     echo json_encode([
         'success' => true,
         'year' => $year,
         'month' => $month,
+        'currency' => $currency,
         'data' => $sync_data
     ]);
 } catch (Exception $e) {

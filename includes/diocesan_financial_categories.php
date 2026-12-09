@@ -240,18 +240,49 @@ function get_all_daily_ledger_categories($parish_id = null) {
 
 /**
  * Sync & Aggregate Daily Ledger Transactions into Monthly 23-line Cashbook
+ * Strictly isolates totals by currency (USD, ZiG, ZAR) so mixed currencies never corrupt balances or the 10% levy.
  */
-function sync_daily_ledger_to_monthly_return($parish_id, $year, $month) {
+function sync_daily_ledger_to_monthly_return($parish_id, $year, $month, $currency = 'USD') {
     $year_sql = db_year_sql('entry_date');
     $month_sql = db_month_sql('entry_date');
+    $target_currency = strtoupper(trim((string)$currency)) ?: 'USD';
+    if ($target_currency === 'ZIG') $target_currency = 'ZiG';
 
-    $entries = db_fetchAll("
+    $all_entries = db_fetchAll("
         SELECT * FROM parish_daily_ledger
         WHERE parish_id = ? AND {$year_sql} = ? AND {$month_sql} = ?
         ORDER BY entry_date ASC, entry_id ASC
     ", [$parish_id, $year, $month]);
 
+    // Build per-currency breakdown across all entries in the month
+    $by_currency = [];
+    $entries = [];
+    foreach ($all_entries as $row) {
+        $row_cur = trim((string)($row['currency'] ?? 'USD'));
+        if ($row_cur === '') $row_cur = 'USD';
+        if (strcasecmp($row_cur, 'ZiG') === 0) $row_cur = 'ZiG';
+        else $row_cur = strtoupper($row_cur);
+
+        if (!isset($by_currency[$row_cur])) {
+            $by_currency[$row_cur] = ['income' => 0.0, 'expenditure' => 0.0, 'net' => 0.0, 'count' => 0];
+        }
+        $amt_c = (float)$row['amount'];
+        $by_currency[$row_cur]['count']++;
+        if (($row['entry_type'] ?? '') === 'income') {
+            $by_currency[$row_cur]['income'] += $amt_c;
+        } else {
+            $by_currency[$row_cur]['expenditure'] += $amt_c;
+        }
+        $by_currency[$row_cur]['net'] = $by_currency[$row_cur]['income'] - $by_currency[$row_cur]['expenditure'];
+
+        if ($target_currency === 'ALL' || strcasecmp($row_cur, $target_currency) === 0) {
+            $entries[] = $row;
+        }
+    }
+
     $result = [
+        'currency' => $target_currency,
+        'by_currency' => $by_currency,
         'income' => array_fill(1, 23, 0.0),
         'expenditure' => array_fill(1, 23, 0.0),
         'special_collections' => [],
@@ -263,7 +294,8 @@ function sync_daily_ledger_to_monthly_return($parish_id, $year, $month) {
         'cash_in_bank_payments' => 0.0,
         'total_income' => 0.0,
         'total_expenditure' => 0.0,
-        'entry_count' => count($entries)
+        'entry_count' => count($entries),
+        'total_month_entries' => count($all_entries)
     ];
 
     foreach ($entries as $e) {

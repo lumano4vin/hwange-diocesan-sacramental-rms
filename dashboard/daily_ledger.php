@@ -10,28 +10,22 @@ require_once __DIR__ . '/../includes/diocesan_financial_categories.php';
 
 require_login();
 
-$user_role = strtolower($_SESSION['role'] ?? '');
-$is_admin = ($user_role === 'admin' || $user_role === 'chancellor');
-
-$parish_id = (int)($_SESSION['parish_id'] ?? 0);
-if ($is_admin) {
-    if (!empty($_GET['parish_id'])) {
-        $parish_id = (int)$_GET['parish_id'];
-    } elseif ($parish_id <= 0) {
-        $first_parish = db_fetch("SELECT parish_id FROM parishes ORDER BY parish_name ASC LIMIT 1");
-        $parish_id = (int)($first_parish['parish_id'] ?? 1);
-    }
-}
-
-if ($parish_id <= 0) {
-    die("You must be assigned to a parish to view the Daily Ledger.");
-}
-
-$parish = db_fetch("SELECT * FROM parishes WHERE parish_id = ?", [$parish_id]);
-$all_parishes = $is_admin ? db_fetchAll("SELECT parish_id, parish_name FROM parishes ORDER BY parish_name ASC") : [];
+$ctx = resolve_parish_context(true);
+$parish_id = $ctx['parish_id'];
+$parish = $ctx['parish'];
+$all_parishes = $ctx['all_parishes'];
+$can_switch_parish = $ctx['can_switch_parish'];
+$can_modify = $ctx['can_modify'];
+$is_unassigned_fallback = $ctx['is_unassigned_fallback'];
+$parish_name = $parish['parish_name'] ?? 'Diocese of Hwange';
 
 $selected_year = isset($_GET['year']) ? (int)$_GET['year'] : (int)date('Y');
 $selected_month = isset($_GET['month']) ? (int)$_GET['month'] : (int)date('m');
+$selected_currency = trim($_GET['currency'] ?? 'USD');
+if (!in_array($selected_currency, ['USD', 'ZiG', 'ZAR'], true)) {
+    $selected_currency = 'USD';
+}
+$cur_prefix = ($selected_currency === 'USD') ? '$' : (($selected_currency === 'ZAR') ? 'R ' : 'ZiG ');
 $filter_type = trim($_GET['type'] ?? 'all');
 $filter_account = trim($_GET['account'] ?? 'all');
 $search_q = trim($_GET['q'] ?? '');
@@ -39,9 +33,9 @@ $search_q = trim($_GET['q'] ?? '');
 $year_sql = db_year_sql('l.entry_date');
 $month_sql = db_month_sql('l.entry_date');
 
-// Build query
-$where = "WHERE l.parish_id = ? AND {$year_sql} = ? AND {$month_sql} = ?";
-$params = [$parish_id, $selected_year, $selected_month];
+// Build query (isolated by selected currency so USD/ZiG/ZAR never mix)
+$where = "WHERE l.parish_id = ? AND {$year_sql} = ? AND {$month_sql} = ? AND COALESCE(NULLIF(l.currency, ''), 'USD') = ?";
+$params = [$parish_id, $selected_year, $selected_month, $selected_currency];
 
 if ($filter_type === 'income' || $filter_type === 'expenditure') {
     $where .= " AND l.entry_type = ?";
@@ -70,13 +64,13 @@ $entries = db_fetchAll("
     ORDER BY l.entry_date DESC, l.entry_id DESC
 ", $params);
 
-// Calculate monthly stats for this parish & month
-$month_stats = sync_daily_ledger_to_monthly_return($parish_id, $selected_year, $selected_month);
+// Calculate monthly stats for this parish, month, and selected currency
+$month_stats = sync_daily_ledger_to_monthly_return($parish_id, $selected_year, $selected_month, $selected_currency);
 
-// Today's Stats
+// Today's Stats (in selected currency)
 $today_str = date('Y-m-d');
-$today_income = (float)(db_fetch("SELECT SUM(amount) as s FROM parish_daily_ledger WHERE parish_id = ? AND entry_date = ? AND entry_type = 'income'", [$parish_id, $today_str])['s'] ?? 0);
-$today_expenditure = (float)(db_fetch("SELECT SUM(amount) as s FROM parish_daily_ledger WHERE parish_id = ? AND entry_date = ? AND entry_type = 'expenditure'", [$parish_id, $today_str])['s'] ?? 0);
+$today_income = (float)(db_fetch("SELECT SUM(amount) as s FROM parish_daily_ledger WHERE parish_id = ? AND entry_date = ? AND entry_type = 'income' AND COALESCE(NULLIF(currency, ''), 'USD') = ?", [$parish_id, $today_str, $selected_currency])['s'] ?? 0);
+$today_expenditure = (float)(db_fetch("SELECT SUM(amount) as s FROM parish_daily_ledger WHERE parish_id = ? AND entry_date = ? AND entry_type = 'expenditure' AND COALESCE(NULLIF(currency, ''), 'USD') = ?", [$parish_id, $today_str, $selected_currency])['s'] ?? 0);
 
 // Get structured categories for dropdowns
 $categories_grouped = get_all_daily_ledger_categories($parish_id);
@@ -347,46 +341,67 @@ $header_subtitle = "Day-to-day cash and bank journal for " . date('F Y', mktime(
                         </div>
                     </div>
                     <div>
-                        <a href="finance_submission.php?year=<?php echo $selected_year; ?>&month=<?php echo $selected_month; ?>&auto_sync=1" class="btn btn-primary" style="font-size: 0.8rem; font-weight: 800; padding: 0.6rem 1.2rem; display: inline-flex; align-items: center; gap: 6px;">
+                        <a href="finance_submission.php?year=<?php echo $selected_year; ?>&month=<?php echo $selected_month; ?>&currency=<?php echo urlencode($selected_currency); ?>&auto_sync=1" class="btn btn-primary" style="font-size: 0.8rem; font-weight: 800; padding: 0.6rem 1.2rem; display: inline-flex; align-items: center; gap: 6px;">
                             <ion-icon name="flash-outline"></ion-icon>
-                            <span>Sync to 23-Line Return</span>
+                            <span>Sync <?php echo h($selected_currency); ?> to 23-Line Return</span>
                         </a>
+                    </div>
+                </div>
+
+                <!-- Multi-Currency Isolation Switcher -->
+                <div class="no-print" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 1rem; padding: 0.65rem 1rem; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px;">
+                    <div style="display: flex; align-items: center; gap: 8px; font-size: 0.78rem; color: var(--text-muted); font-weight: 700;">
+                        <ion-icon name="cash-outline" style="color: var(--accent); font-size: 1.05rem;"></ion-icon>
+                        <span>ACTIVE LEDGER CURRENCY:</span>
+                    </div>
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <?php foreach (['USD', 'ZiG', 'ZAR'] as $cur_opt):
+                            $c_info = $month_stats['by_currency'][$cur_opt] ?? ['count' => 0, 'net' => 0.0];
+                            $is_active_cur = ($selected_currency === $cur_opt);
+                            $cur_url = "daily_ledger.php?year={$selected_year}&month={$selected_month}&currency=" . urlencode($cur_opt) . ($can_switch_parish ? "&parish_id={$parish_id}" : "");
+                        ?>
+                            <a href="<?php echo $cur_url; ?>" style="text-decoration: none; padding: 5px 12px; border-radius: 8px; font-size: 0.76rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; border: 1px solid <?php echo $is_active_cur ? 'var(--accent)' : 'rgba(255,255,255,0.12)'; ?>; background: <?php echo $is_active_cur ? 'rgba(56, 189, 248, 0.18)' : 'rgba(255,255,255,0.03)'; ?>; color: <?php echo $is_active_cur ? '#fff' : '#94a3b8'; ?>;">
+                                <span><?php echo $cur_opt; ?></span>
+                                <span style="font-size: 0.68rem; opacity: 0.85;">(<?php echo $c_info['count']; ?>)</span>
+                            </a>
+                        <?php endforeach; ?>
                     </div>
                 </div>
 
                 <!-- Financial Stats Strip -->
                 <div class="stats-grid-4">
                     <div class="card-stat">
-                        <span class="label">Total Month Income</span>
-                        <div class="val" style="color: #10b981;">$<?php echo number_format($month_stats['total_income'], 2); ?></div>
-                        <span class="sub">Cash: $<?php echo number_format($month_stats['cash_at_hand_receipts'], 2); ?> | Bank: $<?php echo number_format($month_stats['cash_in_bank_receipts'], 2); ?></span>
+                        <span class="label">Total Month Income (<?php echo h($selected_currency); ?>)</span>
+                        <div class="val" style="color: #10b981;"><?php echo $cur_prefix . number_format($month_stats['total_income'], 2); ?></div>
+                        <span class="sub">Cash: <?php echo $cur_prefix . number_format($month_stats['cash_at_hand_receipts'], 2); ?> | Bank: <?php echo $cur_prefix . number_format($month_stats['cash_in_bank_receipts'], 2); ?></span>
                     </div>
 
                     <div class="card-stat">
-                        <span class="label">Total Month Expenditure</span>
-                        <div class="val" style="color: #ef4444;">$<?php echo number_format($month_stats['total_expenditure'], 2); ?></div>
-                        <span class="sub">Cash: $<?php echo number_format($month_stats['cash_at_hand_payments'], 2); ?> | Bank: $<?php echo number_format($month_stats['cash_in_bank_payments'], 2); ?></span>
+                        <span class="label">Total Month Expenditure (<?php echo h($selected_currency); ?>)</span>
+                        <div class="val" style="color: #ef4444;"><?php echo $cur_prefix . number_format($month_stats['total_expenditure'], 2); ?></div>
+                        <span class="sub">Cash: <?php echo $cur_prefix . number_format($month_stats['cash_at_hand_payments'], 2); ?> | Bank: <?php echo $cur_prefix . number_format($month_stats['cash_in_bank_payments'], 2); ?></span>
                     </div>
 
                     <div class="card-stat">
-                        <span class="label">Net Operating Flow</span>
+                        <span class="label">Net Operating Flow (<?php echo h($selected_currency); ?>)</span>
                         <div class="val" style="color: <?php echo $month_stats['net_operating'] >= 0 ? '#10b981' : '#f87171'; ?>;">
-                            <?php echo $month_stats['net_operating'] < 0 ? '-$' : '$'; ?><?php echo number_format(abs($month_stats['net_operating']), 2); ?>
+                            <?php echo ($month_stats['net_operating'] < 0 ? '-' : '') . $cur_prefix . number_format(abs($month_stats['net_operating']), 2); ?>
                         </div>
                         <span class="sub"><?php echo $month_stats['net_operating'] >= 0 ? 'Monthly Operating Surplus' : 'Monthly Operating Deficit'; ?></span>
                     </div>
 
                     <div class="card-stat" style="border: 1px solid rgba(251, 191, 36, 0.25);">
                         <span class="label">Assessable Base (Coll + Tithe)</span>
-                        <div class="val" style="color: var(--accent);">$<?php echo number_format($month_stats['assessable_base'], 2); ?></div>
-                        <span class="sub">Auto 10% Levy: <strong>$<?php echo number_format($month_stats['calculated_levy'], 2); ?></strong></span>
+                        <div class="val" style="color: var(--accent);"><?php echo $cur_prefix . number_format($month_stats['assessable_base'], 2); ?></div>
+                        <span class="sub">Auto 10% Levy: <strong><?php echo $cur_prefix . number_format($month_stats['calculated_levy'], 2); ?></strong></span>
                     </div>
                 </div>
 
                 <!-- Filters & Controls Bar -->
                 <div class="filter-panel no-print">
                     <form method="GET" style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap; width: 100%;">
-                        <?php if ($is_admin): ?>
+                        <input type="hidden" name="currency" value="<?php echo h($selected_currency); ?>">
+                        <?php if ($can_switch_parish && !empty($all_parishes)): ?>
                             <div class="filter-group">
                                 <label style="font-size: 0.72rem; color: var(--text-muted); font-weight: 700;">PARISH:</label>
                                 <select name="parish_id" onchange="this.form.submit()" class="input-field" style="padding: 6px 10px; font-size: 0.8rem; width: auto;">
@@ -542,6 +557,9 @@ $header_subtitle = "Day-to-day cash and bank journal for " . date('F Y', mktime(
                                             </td>
                                             <td class="no-print" style="white-space: nowrap;">
                                                 <div style="display: inline-flex; gap: 6px;">
+                                                    <a href="print_receipt.php?source=ledger&id=<?php echo (int)$row['entry_id']; ?>" target="_blank" class="btn btn-secondary" style="padding: 4px 8px; font-size: 0.7rem; color: #38bdf8;" title="Print Official Receipt / Voucher">
+                                                        <ion-icon name="print-outline"></ion-icon>
+                                                    </a>
                                                     <button onclick='editTransaction(<?php echo json_encode($row); ?>)' class="btn btn-secondary" style="padding: 4px 8px; font-size: 0.7rem;" title="Edit Entry">
                                                         <ion-icon name="create-outline"></ion-icon>
                                                     </button>
