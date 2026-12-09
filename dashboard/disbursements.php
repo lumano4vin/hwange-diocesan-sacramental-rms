@@ -444,11 +444,7 @@ $header_subtitle = "Clergy allowances, priest reimbursements, and mission subsid
                     <div>
                         <label>Preferred Payout Method</label>
                         <select name="payout_method">
-                            <option value="Bank Transfer">Bank Transfer</option>
-                            <option value="EcoCash / Mobile">EcoCash / Mobile</option>
-                            <option value="InnBucks">InnBucks</option>
-                            <option value="ZIPIT / RTGS">ZIPIT / RTGS</option>
-                            <option value="Cash at Chancery">Cash at Chancery</option>
+                            <?php echo render_payment_method_options('Bank Transfer'); ?>
                         </select>
                     </div>
                     <div>
@@ -493,11 +489,7 @@ $header_subtitle = "Clergy allowances, priest reimbursements, and mission subsid
 
                 <label>Payout Method Used</label>
                 <select name="payout_method" id="d_method">
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="EcoCash / Mobile">EcoCash / Mobile</option>
-                    <option value="InnBucks">InnBucks</option>
-                    <option value="ZIPIT / RTGS">ZIPIT / RTGS</option>
-                    <option value="Cash at Chancery">Cash at Chancery</option>
+                    <?php echo render_payment_method_options('Bank Transfer'); ?>
                 </select>
 
                 <label>Transaction / EcoCash / Voucher Reference # *</label>

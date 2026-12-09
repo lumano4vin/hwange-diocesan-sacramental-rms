@@ -104,7 +104,7 @@ if ($source === 'disbursement') {
     $date_val = $row['requested_date'] ?: date('Y-m-d');
     $currency = trim((string)($row['currency'] ?? 'USD')) ?: 'USD';
     $amount = (float)($row['stipend_amount'] ?? 0);
-    $payment_method = 'Mass Stipend (Can. 945)';
+    $payment_method = !empty($row['payment_method']) ? $row['payment_method'] : 'Cash';
     $account_label = 'Parish Stipend Register';
     $category_label = ucfirst($row['intention_type'] ?? 'Mass Intention');
     $description = $row['intention_text'] ?? '';

@@ -693,12 +693,7 @@ $header_subtitle = "Day-to-day cash and bank journal for " . date('F Y', mktime(
                     <div class="form-group">
                         <label class="form-label" style="font-size: 0.75rem;">Payment Method</label>
                         <select name="payment_method" id="tx_payment_method" class="input-field">
-                            <option value="Cash">Cash</option>
-                            <option value="Bank Transfer">Bank Transfer</option>
-                            <option value="EcoCash / Mobile">EcoCash / Mobile</option>
-                            <option value="InnBucks">InnBucks</option>
-                            <option value="Cheque">Cheque</option>
-                            <option value="Other">Other</option>
+                            <?php echo render_payment_method_options('Cash'); ?>
                         </select>
                     </div>
                     <div class="form-group">

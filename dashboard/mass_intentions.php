@@ -346,6 +346,7 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
                                             </td>
                                             <td style="font-weight: 800; color: #10b981; white-space: nowrap;">
                                                 <?php echo h($m['currency']); ?> <?php echo number_format((float)$m['stipend_amount'], 2); ?>
+                                                <div style="font-size: 0.68rem; font-weight: 600; color: var(--text-muted);"><?php echo h($m['payment_method'] ?: 'Cash'); ?></div>
                                             </td>
                                             <td style="font-size: 0.78rem;">
                                                 <?php echo h($m['celebrant_name'] ?: 'Unassigned'); ?>
@@ -440,7 +441,7 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
                     </div>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem;">
                     <div class="form-group">
                         <label class="form-label" style="font-size: 0.75rem;">Stipend Amount</label>
                         <input type="number" step="0.01" name="stipend_amount" id="int_amount" class="input-field" placeholder="5.00">
@@ -452,6 +453,13 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
                             <option value="USD">USD ($)</option>
                             <option value="ZiG">ZiG</option>
                             <option value="ZAR">ZAR (R)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" style="font-size: 0.75rem;">Payment Method</label>
+                        <select name="payment_method" id="int_payment_method" class="input-field">
+                            <?php echo render_payment_method_options('Cash'); ?>
                         </select>
                     </div>
                 </div>
@@ -501,6 +509,7 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
             document.getElementById('int_type').value = 'repose';
             document.getElementById('int_amount').value = '5.00';
             document.getElementById('int_currency').value = 'USD';
+            document.getElementById('int_payment_method').value = 'Cash';
             document.getElementById('int_date').value = '<?php echo date('Y-m-d'); ?>';
             document.getElementById('int_priest').value = '';
             document.getElementById('int_status').value = 'pending';
@@ -522,6 +531,7 @@ $header_subtitle = "Canonical Register of Intentions & Stipends (Canons 945–95
             document.getElementById('int_type').value = row.intention_type || 'repose';
             document.getElementById('int_amount').value = row.stipend_amount;
             document.getElementById('int_currency').value = row.currency || 'USD';
+            document.getElementById('int_payment_method').value = row.payment_method || 'Cash';
             document.getElementById('int_date').value = row.requested_date || '';
             document.getElementById('int_priest').value = row.assigned_priest_id || '';
             document.getElementById('int_status').value = row.status || 'pending';

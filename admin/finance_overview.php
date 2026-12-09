@@ -325,12 +325,7 @@ $header_subtitle = "Oversight of Diocesan Levies and Parish Financial Assessment
                     <div class="form-group">
                         <label class="form-label" style="font-size: 0.75rem;">Payment Method</label>
                         <select name="payment_method" class="input-field">
-                            <option value="Bank Transfer">Bank Transfer</option>
-                            <option value="Cash">Cash</option>
-                            <option value="EcoCash / Mobile">EcoCash / Mobile</option>
-                            <option value="InnBucks">InnBucks</option>
-                            <option value="Cheque">Cheque</option>
-                            <option value="Other">Other</option>
+                            <?php echo render_payment_method_options('Bank Transfer'); ?>
                         </select>
                     </div>
                 </div>

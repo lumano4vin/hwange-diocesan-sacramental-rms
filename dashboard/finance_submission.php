@@ -947,10 +947,7 @@ $header_subtitle = "Official Hwange Diocesan 23-Line Double-Entry Cashbook for "
                                 <div>
                                     <label style="display: block; font-size: 0.7rem; color: var(--text-muted); font-weight: 700; margin-bottom: 4px;">PAYMENT METHOD</label>
                                     <select name="remittance_method" class="input-field" style="width: 100%; font-size: 0.82rem;" <?php echo $is_verified_locked ? 'disabled' : ''; ?>>
-                                        <option value="">Select method...</option>
-                                        <option value="Bank Deposit / Transfer" <?php echo $remit_method === 'Bank Deposit / Transfer' ? 'selected' : ''; ?>>Bank Deposit / Transfer</option>
-                                        <option value="EcoCash / Mobile" <?php echo $remit_method === 'EcoCash / Mobile' ? 'selected' : ''; ?>>EcoCash / Mobile</option>
-                                        <option value="Cash at Chancery" <?php echo $remit_method === 'Cash at Chancery' ? 'selected' : ''; ?>>Cash at Chancery</option>
+                                        <?php echo render_payment_method_options($remit_method, 'Select method...'); ?>
                                     </select>
                                 </div>
                                 <div>

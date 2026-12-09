@@ -260,6 +260,38 @@ function can_edit() {
     return in_array($role, ['admin', 'chancellor', 'priest', 'deacon', 'secretary']);
 }
 
+function get_supported_payment_methods() {
+    return [
+        'Cash'                 => 'Cash',
+        'EcoCash / Mobile'     => 'EcoCash / Mobile Money',
+        'InnBucks'             => 'InnBucks',
+        'OneMoney / Omari'     => 'OneMoney / O\'mari',
+        'Bank Transfer'        => 'Bank Transfer (EFT)',
+        'ZIPIT / RTGS'         => 'ZIPIT / RTGS',
+        'Bank Deposit'         => 'Bank Cash Deposit',
+        'Swipe / POS'          => 'Swipe / POS Card',
+        'Mukuru / Remittance'  => 'Mukuru / Western Union / Remittance',
+        'Cheque'               => 'Cheque',
+        'Other'                => 'Other',
+    ];
+}
+
+function render_payment_method_options($selected = 'Cash', $blank_label = '') {
+    $html = '';
+    if ($blank_label !== '') {
+        $html .= '<option value="">' . h($blank_label) . '</option>';
+    }
+    $methods = get_supported_payment_methods();
+    if ($selected !== '' && !isset($methods[$selected])) {
+        $methods[$selected] = $selected;
+    }
+    foreach ($methods as $val => $label) {
+        $sel = ($val === $selected) ? ' selected' : '';
+        $html .= '<option value="' . h($val) . '"' . $sel . '>' . h($label) . '</option>';
+    }
+    return $html;
+}
+
 /**
  * Check if the current user can manage parish finances
  */
