@@ -34,6 +34,12 @@ $title_map = [
     'First Vows' => 'Religious Profession of First Vows',
     'Perpetual Profession' => 'Perpetual Profession of Religious Vows'
 ];
+$is_religious_profession = in_array($record['record_type'] ?? '', ['First Vows', 'Perpetual Profession'], true);
+if ($lang === 'la') {
+    $cert_heading = $is_religious_profession ? 'Testimonium Professionis Religiosae' : 'Testimonium Ordinationis';
+} else {
+    $cert_heading = $is_religious_profession ? 'Certificate of Religious Profession' : 'Certificate of Ordination';
+}
 $title_display = $title_map[$record['record_type']] ?? 'Sacred Record';
 
 // Generate verified canonical verification URLs
@@ -554,7 +560,7 @@ $verify_urls = get_certificate_verification_url('ordination', $id, $record['veri
             <div class="diocese-sub"><?php echo get_country_branding(); ?></div>
             <div class="heirloom-only" style="display: none; font-family: 'Cinzel'; font-size: 18px; color: #d4af37; letter-spacing: 4px; margin-top: 5px; font-weight: 700;">SACRAMENTAL CERTIFICATE</div>
             <div class="heirloom-only" style="display: none; font-family: 'Outfit'; font-size: 10px; color: #64748b; letter-spacing: 2px; margin-bottom: 0px;">HEIRLOOM EDITION</div>
-            <div class="certificate-title"><?php echo get_localized_label('cert_title', $lang); ?></div>
+            <div class="certificate-title"><?php echo h($cert_heading); ?></div>
         </div>
 
         <div class="content">

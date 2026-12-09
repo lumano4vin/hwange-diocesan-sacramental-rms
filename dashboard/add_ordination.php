@@ -85,10 +85,17 @@ try {
                         <div class="card-header">
                             <h3><ion-icon name="person-outline"></ion-icon> Candidate Details</h3>
                         </div>
+                        <input type="hidden" name="person_id" id="person_id" value="">
+                        <div class="form-group" style="position: relative;">
+                            <label for="candidate_lookup">Link Existing Parishioner (Recommended)</label>
+                            <input type="text" id="candidate_lookup" autocomplete="off" placeholder="Type name to search existing Baptism/Parishioner records...">
+                            <div id="candidate_results" style="display: none; position: absolute; left: 0; right: 0; top: 100%; z-index: 50; background: #1e293b; border: 1px solid #38bdf8; border-radius: 0.5rem; max-height: 220px; overflow-y: auto; box-shadow: 0 12px 30px rgba(0,0,0,0.45);"></div>
+                            <div id="linked_badge" style="display: none; margin-top: 6px; font-size: 0.78rem; color: #34d399; font-weight: 600;"></div>
+                        </div>
                         <div class="form-row">
                             <div class="form-group">
                                 <label for="first_name">First Name(s)</label>
-                                <input type="text" name="first_name" id="first_name" required placeholder="Search name...">
+                                <input type="text" name="first_name" id="first_name" required placeholder="First name(s)">
                             </div>
                             <div class="form-group">
                                 <label for="last_name">Last Name</label>
@@ -225,6 +232,74 @@ try {
     </div>
 
     <script src="../assets/js/main.js?v=1.6.2"></script>
+    <script>
+        (function() {
+            const lookup = document.getElementById('candidate_lookup');
+            const resultsBox = document.getElementById('candidate_results');
+            const badge = document.getElementById('linked_badge');
+            const personIdEl = document.getElementById('person_id');
+            const firstEl = document.getElementById('first_name');
+            const lastEl = document.getElementById('last_name');
+            const dobEl = document.getElementById('dob');
+            let timer = null;
+
+            function clearLink() {
+                personIdEl.value = '';
+                badge.style.display = 'none';
+            }
+
+            [firstEl, lastEl, dobEl].forEach(el => el.addEventListener('input', clearLink));
+
+            lookup.addEventListener('input', function() {
+                const q = this.value.trim();
+                clearTimeout(timer);
+                if (q.length < 2) {
+                    resultsBox.style.display = 'none';
+                    return;
+                }
+                timer = setTimeout(async () => {
+                    try {
+                        const res = await fetch('../actions/search_parishioner.php?q=' + encodeURIComponent(q));
+                        const items = await res.json();
+                        if (!Array.isArray(items) || items.length === 0) {
+                            resultsBox.innerHTML = '<div style="padding:10px; font-size:0.8rem; color:#94a3b8;">No existing parishioner found — fill fields below to create new profile.</div>';
+                            resultsBox.style.display = 'block';
+                            return;
+                        }
+                        resultsBox.innerHTML = items.map(p => `
+                            <div class="lookup-item" data-id="${p.person_id}" data-first="${(p.first_name||'').replace(/"/g,'&quot;')}" data-last="${(p.last_name||'').replace(/"/g,'&quot;')}" data-dob="${p.dob||''}" data-bap="${p.has_baptism||0}"
+                                 style="padding:10px 12px; cursor:pointer; border-bottom:1px solid rgba(255,255,255,0.06); font-size:0.85rem;">
+                                <div style="font-weight:700; color:#f8fafc;">${p.first_name} ${p.last_name} ${Number(p.has_baptism) > 0 ? '<span style="color:#34d399; font-size:0.7rem; margin-left:6px;">● Baptized</span>' : ''}</div>
+                                <div style="font-size:0.75rem; color:#94a3b8;">DOB: ${p.dob || 'Unknown'} • ${p.parish_name || 'Diocese of Hwange'}</div>
+                            </div>
+                        `).join('');
+                        resultsBox.style.display = 'block';
+                    } catch (e) {
+                        resultsBox.style.display = 'none';
+                    }
+                }, 250);
+            });
+
+            resultsBox.addEventListener('click', function(e) {
+                const item = e.target.closest('.lookup-item');
+                if (!item) return;
+                personIdEl.value = item.dataset.id;
+                firstEl.value = item.dataset.first;
+                lastEl.value = item.dataset.last;
+                if (item.dataset.dob) dobEl.value = item.dataset.dob;
+                lookup.value = item.dataset.first + ' ' + item.dataset.last;
+                resultsBox.style.display = 'none';
+                badge.innerHTML = '✓ Linked to existing parishioner #' + item.dataset.id + (Number(item.dataset.bap) > 0 ? ' (Baptismal notation will update automatically)' : '');
+                badge.style.display = 'block';
+            });
+
+            document.addEventListener('click', function(e) {
+                if (!e.target.closest('#candidate_lookup') && !e.target.closest('#candidate_results')) {
+                    resultsBox.style.display = 'none';
+                }
+            });
+        })();
+    </script>
     <style>
         .entry-form { margin-top: 1rem; }
         .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 1.5rem; }

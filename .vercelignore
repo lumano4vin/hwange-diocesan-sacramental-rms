@@ -46,3 +46,17 @@ test_dir/
 scratch*/
 *.txt
 .FullName/
+add_dandanda.php
+create_sessions.php
+debug_trends.php
+latency_test.php
+actions/emergency_reset.php
+actions/mass_reset.php
+actions/generate_hashes.php
+actions/diag_confirmation.php
+actions/finalise_rms.php
+actions/harmonize_clergy.php
+actions/patch_confirmations.php
+actions/patch_parish_spelling.php
+actions/setup_extra.php
+actions/sync_branding.php

@@ -17,6 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $last_name = trim($_POST['last_name']);
     $dob = $_POST['dob'];
     $new_title = $_POST['new_title'];
+    $person_id_from_form = intval($_POST['person_id'] ?? 0);
     
     // 2. Prepare Record Data
     $record_type = $_POST['record_type'];
@@ -32,21 +33,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         $pdo->beginTransaction();
 
-        // 3. Find/Create Parishioner
-        $find_sql = "SELECT person_id FROM parishioners WHERE first_name = ? AND last_name = ? AND dob = ?";
-        $person = db_fetch($find_sql, [$first_name, $last_name, $dob]);
-        
-        if (!$person) {
-            $inferred_gender = ($new_title === 'Sr.') ? 'Female' : 'Male';
-            db_query(
-                "INSERT INTO parishioners (first_name, last_name, gender, dob, title, current_parish_id, status) VALUES (?, ?, ?, ?, ?, ?, 'Active')",
-                [$first_name, $last_name, $inferred_gender, $dob, $new_title, $parish_id]
-            );
-            $person_id = $pdo->lastInsertId();
-        } else {
-            $person_id = $person['person_id'];
-            // Update Title
-            db_query("UPDATE parishioners SET title = ? WHERE person_id = ?", [$new_title, $person_id]);
+        // 3. Find/Create Parishioner (prefer direct person_id from autocomplete)
+        $person_id = 0;
+        if ($person_id_from_form > 0) {
+            $verified = db_fetch("SELECT person_id, first_name, last_name FROM parishioners WHERE person_id = ?", [$person_id_from_form]);
+            if ($verified) {
+                $person_id = (int)$verified['person_id'];
+                $first_name = $verified['first_name'];
+                $last_name = $verified['last_name'];
+                db_query("UPDATE parishioners SET title = ? WHERE person_id = ?", [$new_title, $person_id]);
+            }
+        }
+
+        if ($person_id === 0) {
+            $find_sql = "SELECT person_id FROM parishioners WHERE first_name = ? AND last_name = ? AND dob = ?";
+            $person = db_fetch($find_sql, [$first_name, $last_name, $dob]);
+            
+            if (!$person) {
+                $inferred_gender = ($new_title === 'Sr.') ? 'Female' : 'Male';
+                db_query(
+                    "INSERT INTO parishioners (first_name, last_name, gender, dob, title, current_parish_id, status) VALUES (?, ?, ?, ?, ?, ?, 'Active')",
+                    [$first_name, $last_name, $inferred_gender, $dob, $new_title, $parish_id]
+                );
+                $person_id = $pdo->lastInsertId();
+            } else {
+                $person_id = $person['person_id'];
+                // Update Title
+                db_query("UPDATE parishioners SET title = ? WHERE person_id = ?", [$new_title, $person_id]);
+            }
         }
 
         // 4. Save Ordination/Profession Record
@@ -69,13 +83,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $parish_data = db_fetch("SELECT parish_name FROM parishes WHERE parish_id = ?", [$parish_id]);
             $parish_name = $parish_data['parish_name'] ?? 'Unknown Parish';
 
-            $details = "$record_type recorded. ";
+            $is_religious_vows = in_array($record_type, ['First Vows', 'Perpetual Profession'], true);
+            $notation_type = $is_religious_vows ? 'Other' : 'Holy Orders';
+            $details = ($is_religious_vows ? "Religious Profession ($record_type)" : "Holy Orders ($record_type)") . " recorded. ";
             if (!empty($congregation)) $details .= "Congregation: $congregation. ";
             $details .= "Minister/Superior: $celebrant_superior";
 
             db_query("INSERT INTO sacraments_notations (baptism_id, sacrament_type, event_date, parish_name, details, status, verified_by, verified_at) 
-                      VALUES (?, 'Holy Orders', ?, ?, ?, ?, ?, ?)", 
-                      [$baptism['baptism_id'], $event_date, $parish_name, $details, $status, $v_by, $v_at]);
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?)", 
+                      [$baptism['baptism_id'], $notation_type, $event_date, $parish_name, $details, $status, $v_by, $v_at]);
         }
 
         $pdo->commit();
