@@ -217,6 +217,15 @@ require_once 'version.php';
             </li>
             <?php endif; ?>
 
+            <?php if (can_edit()): ?>
+            <li class="<?php echo $current_page == 'archive_ocr.php' ? 'active' : ''; ?>">
+                <a href="<?php echo $base; ?>dashboard/archive_ocr.php">
+                    <ion-icon name="camera-outline" style="color: #fbbf24;"></ion-icon>
+                    <span>Archives OCR Helper</span>
+                </a>
+            </li>
+            <?php endif; ?>
+
             <?php if ($_SESSION['role'] === 'admin' || $_SESSION['role'] === 'chancellor'): ?>
             <li class="<?php echo $current_page == 'users.php' ? 'active' : ''; ?>">
                 <a href="<?php echo $base; ?>admin/users_list.php">
@@ -234,12 +243,6 @@ require_once 'version.php';
                 <a href="<?php echo $base; ?>dashboard/audit_logs.php">
                     <ion-icon name="list-outline"></ion-icon>
                     <span>Archival Audit</span>
-                </a>
-            </li>
-            <li class="<?php echo $current_page == 'archive_ocr.php' ? 'active' : ''; ?>">
-                <a href="<?php echo $base; ?>dashboard/archive_ocr.php">
-                    <ion-icon name="camera-outline"></ion-icon>
-                    <span>Archives OCR Helper</span>
                 </a>
             </li>
             <?php endif; ?>

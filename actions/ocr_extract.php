@@ -12,9 +12,9 @@ require_once '../includes/functions.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-if (!is_admin()) {
+if (!is_logged_in() || !can_edit()) {
     http_response_code(403);
-    echo json_encode(['success' => false, 'error' => 'Unauthorized access. Archivist/Admin privileges required.']);
+    echo json_encode(['success' => false, 'error' => 'Unauthorized access. Sacramental editor privileges required.']);
     exit;
 }
 
@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && ($_GET['action'] ?? '') === 'status'
         'success'        => true,
         'configured'     => !empty($envKey),
         'model'          => $model,
-        'env_writable'   => is_writable(dirname(__DIR__) . '/.env') || (!file_exists(dirname(__DIR__) . '/.env') && is_writable(dirname(__DIR__))),
+        'env_writable'   => is_admin() && (is_writable(dirname(__DIR__) . '/.env') || (!file_exists(dirname(__DIR__) . '/.env') && is_writable(dirname(__DIR__)))),
     ]);
     exit;
 }
@@ -43,8 +43,13 @@ if (!is_array($payload)) {
     $payload = $_POST;
 }
 
-// Optional action: save API key to local .env (when running locally/portable)
+// Optional action: save API key to local .env (when running locally/portable - Admin only)
 if (($payload['action'] ?? '') === 'save_api_key') {
+    if (!is_admin()) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Only Diocesan Administrators can modify the server-wide API key.']);
+        exit;
+    }
     $newKey = trim($payload['api_key'] ?? '');
     if (empty($newKey)) {
         echo json_encode(['success' => false, 'error' => 'API key cannot be empty.']);

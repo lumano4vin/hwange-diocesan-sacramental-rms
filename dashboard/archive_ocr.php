@@ -11,10 +11,16 @@
 require_once '../includes/db.php';
 require_once '../includes/functions.php';
 
-// Protect the page - Archivist / Admin level
-require_role('admin');
+// Protect the page - Authorized sacramental editors (Admin, Chancellor, Priest, Deacon, Secretary)
+require_editor();
 
-$parishes = db_fetchAll("SELECT parish_id, parish_name FROM parishes ORDER BY parish_name ASC");
+$ocr_is_admin = is_admin();
+$user_parish_id = intval($_SESSION['parish_id'] ?? 0);
+if ($ocr_is_admin) {
+    $parishes = db_fetchAll("SELECT parish_id, parish_name FROM parishes ORDER BY parish_name ASC");
+} else {
+    $parishes = db_fetchAll("SELECT parish_id, parish_name FROM parishes WHERE parish_id = ? ORDER BY parish_name ASC", [$user_parish_id]);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -588,10 +594,12 @@ $parishes = db_fetchAll("SELECT parish_id, parish_name FROM parishes ORDER BY pa
                         </div>
                         <div>
                             <label>Parish / Mission of Origin *</label>
-                            <select id="parish-select" required>
-                                <option value="">Select Parish / Mission...</option>
+                            <select id="parish-select" required <?php echo (!$ocr_is_admin && $user_parish_id > 0) ? 'disabled' : ''; ?>>
+                                <?php if ($ocr_is_admin || empty($parishes)): ?>
+                                    <option value="">Select Parish / Mission...</option>
+                                <?php endif; ?>
                                 <?php foreach ($parishes as $p): ?>
-                                    <option value="<?php echo (int)$p['parish_id']; ?>"><?php echo h($p['parish_name']); ?></option>
+                                    <option value="<?php echo (int)$p['parish_id']; ?>" <?php echo (!$ocr_is_admin && (int)$p['parish_id'] === $user_parish_id) ? 'selected' : ''; ?>><?php echo h($p['parish_name']); ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>

@@ -12,9 +12,9 @@ require_once '../includes/functions.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-if (!is_admin()) {
+if (!is_logged_in() || !can_edit()) {
     http_response_code(403);
-    echo json_encode(['success' => false, 'error' => 'Unauthorized access. Archivist privileges required.']);
+    echo json_encode(['success' => false, 'error' => 'Unauthorized access. Sacramental editor privileges required.']);
     exit;
 }
 
@@ -118,6 +118,14 @@ if (is_array($json) && isset($json['records']) && is_array($json['records'])) {
         'minister'           => $_POST['minister'] ?? '',
         'entry_number'       => $_POST['entry_number'] ?? ''
     ]];
+}
+
+// Enforce parish scoping for non-admin parish users
+if (!is_admin()) {
+    $session_parish = intval($_SESSION['parish_id'] ?? 0);
+    if ($session_parish > 0) {
+        $parish_id = $session_parish;
+    }
 }
 
 if ($parish_id <= 0) {
